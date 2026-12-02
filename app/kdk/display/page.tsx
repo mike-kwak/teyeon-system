@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { Match, Member } from '@/lib/tournament_types';
 import { fetchLiveOfficialRanking } from '@/lib/kdk/liveRankingService';
 import { useVisibilityResync, realtimeBackoffMs, isRealtimeErrorStatus } from '@/hooks/useRealtimeSync';
+import { findOverflowPlayingMatches, normalizeKdkCourtCount, playingCourtOf, resolveDisplayCourtSlots, type KdkCourtCount } from '@/lib/kdk/courtCount';
+import { fetchSessionCourtCount } from '@/lib/kdk/courtCountService';
 
 const CLUB_ID = process.env.NEXT_PUBLIC_CLUB_ID || '512d047d-a076-4080-97e5-6bb5a2c07819';
 
@@ -555,6 +557,118 @@ function HeaderStat({ title, value, color }: { title: string; value: number | st
   );
 }
 
+// 3코트 세션(MAINT-004)의 4번째 칸 — 코트가 아닌 운영 정보 패널(MATCH CENTER).
+//   기존 조회 데이터만 사용: 진행/대기/완료 수 · 진행률 · 완료 경기 결과(라운드 역순 최대 3) · 코트 초과 경기.
+//   CourtCard 와 같은 카드 외곽(라운드·그림자·상단 strip)을 쓰되, 중립 남색 톤으로 '코트 아님'을 구분한다.
+//   ※ 전역 Stitches '*' padding 리셋이 Tailwind p-* 를 덮으므로 여백은 inline style 로 준다.
+function MatchCenterPanel({
+  playingCount,
+  courtSlots,
+  waitingCount,
+  completedCount,
+  totalMatches,
+  progressPercent,
+  recentCompleted,
+  overflowMatches,
+  playerLookup,
+  matchNumberMap,
+}: {
+  playingCount: number;
+  courtSlots: number;
+  waitingCount: number;
+  completedCount: number;
+  totalMatches: number;
+  progressPercent: number;
+  recentCompleted: Match[];
+  overflowMatches: Match[];
+  playerLookup: PlayerLookup;
+  matchNumberMap: Map<string, number>;
+}) {
+  const stats: Array<{ label: string; value: string; color: string }> = [
+    { label: 'PLAYING', value: `${playingCount}/${courtSlots}`, color: '#D8324A' },
+    { label: 'WAITING', value: String(waitingCount), color: '#B7791F' },
+    { label: 'DONE', value: `${completedCount}/${totalMatches}`, color: '#16A085' },
+  ];
+  const mNo = (m: Match) => {
+    const n = matchNumberMap.get(m.id) || 0;
+    return n > 0 ? `M${String(n).padStart(2, '0')}` : '';
+  };
+  return (
+    <section
+      data-match-center
+      className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[18px]"
+      style={{
+        background: 'linear-gradient(165deg, #E9EFF8 0%, #CCD9EC 100%)',
+        boxShadow: '0 0 0 1.5px #0E2E72, 0 10px 22px rgba(20,62,146,0.14), inset 0 1px 0 rgba(255,255,255,0.60)',
+      }}
+    >
+      <div className="h-[5px] w-full shrink-0" style={{ background: '#0E2E72' }} />
+      <div className="flex min-h-0 flex-1 items-stretch">
+        {/* 좌측 plate — CourtCard 의 COURT plate 자리. 코트 번호 대신 MATCH CENTER 표기. */}
+        <div
+          className="flex w-[80px] shrink-0 flex-col items-center justify-center gap-1"
+          style={{ background: 'linear-gradient(180deg, #1747A0 0%, #0E2E72 100%)', borderRight: '1px solid rgba(255,255,255,0.22)' }}
+        >
+          <span className="text-[11px] font-black uppercase leading-[1.25] tracking-[0.2em] text-white text-center" style={{ opacity: 0.9 }}>MATCH<br />CENTER</span>
+          <span className="text-[26px] font-black leading-none tabular-nums text-white">{progressPercent}%</span>
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col" style={{ padding: '10px 14px 12px', gap: 9 }}>
+          {/* 진행 현황 + 진행률 바 */}
+          <div className="grid shrink-0 grid-cols-3" style={{ gap: 8 }}>
+            {stats.map((s) => (
+              <div key={s.label} className="flex flex-col items-center justify-center rounded-[10px] bg-white/70 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.6)]" style={{ padding: '6px 4px' }}>
+                <p className="text-[10px] font-black uppercase leading-none tracking-[0.2em]" style={{ color: s.color }}>{s.label}</p>
+                <p className="mt-1 text-[24px] font-black leading-none tabular-nums text-[#0A172F]">{s.value}</p>
+              </div>
+            ))}
+          </div>
+          <div className="h-[8px] w-full shrink-0 overflow-hidden rounded-full bg-white/70">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, progressPercent))}%`, background: 'linear-gradient(90deg, #2F6FEA 0%, #16A085 100%)' }} />
+          </div>
+
+          {/* 코트 초과 경기(있을 때만) — 숨기지 않고 여기에도 표시 */}
+          {overflowMatches.length > 0 && (
+            <div className="shrink-0 rounded-[10px] bg-[#F2C765] text-[#3A2600]" style={{ padding: '6px 10px' }}>
+              <p className="truncate text-[14px] font-black leading-tight">
+                ⚠ 코트 초과 진행 · {overflowMatches.map((m) => `COURT ${playingCourtOf(m)}${mNo(m) ? ` ${mNo(m)}` : ''}`).join(' / ')}
+              </p>
+            </div>
+          )}
+
+          {/* 완료 경기 결과 — 라운드 역순 최대 3 */}
+          <div className="flex min-h-0 flex-1 flex-col" style={{ gap: 6 }}>
+            <p className="shrink-0 text-[11px] font-black uppercase leading-none tracking-[0.22em] text-[#3F506A]">RECENT RESULTS</p>
+            {recentCompleted.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-[10px] bg-white/45 text-[14px] font-black uppercase tracking-[0.18em] text-[#5B6B82]">
+                완료 경기 없음
+              </div>
+            ) : (
+              recentCompleted.map((m) => {
+                const meta = getDisplayGroupMeta(m.groupName || m.group || 'A');
+                const s1 = Number(m.score1 ?? 0);
+                const s2 = Number(m.score2 ?? 0);
+                return (
+                  <div
+                    key={m.id}
+                    className="grid min-w-0 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center rounded-[10px] bg-white/80 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.6)]"
+                    style={{ gap: 8, padding: '5px 10px', borderLeft: `4px solid ${meta.accent}` }}
+                  >
+                    <span className="text-[12px] font-black tabular-nums" style={{ color: meta.accentDeep }}>{mNo(m) || meta.groupLabel}</span>
+                    <span className={`truncate text-right text-[15px] font-black ${s1 > s2 ? 'text-[#0A172F]' : 'text-[#5B6B82]'}`}>{teamLabel(m, 0, playerLookup)}</span>
+                    <span className="rounded-[6px] bg-[#0A172F] text-[15px] font-black tabular-nums text-white" style={{ padding: '2px 8px' }}>{s1}:{s2}</span>
+                    <span className={`truncate text-[15px] font-black ${s2 > s1 ? 'text-[#0A172F]' : 'text-[#5B6B82]'}`}>{teamLabel(m, 2, playerLookup)}</span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function KdkDisplayBoard() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get('session') || '';
@@ -576,6 +690,9 @@ function KdkDisplayBoard() {
   const [tickerMessage, setTickerMessage] = useState('');
   // 게스트비 단일 출처(kdk_session_meta.guest_fee). null = 미설정(미차감).
   const [displayGuestFee, setDisplayGuestFee] = useState<number | null>(null);
+  // 세션 코트 수(MAINT-004) — kdk_session_meta.court_count 단일 기준. 세션 id 와 묶어 보관해
+  //   세션 전환 시 이전 세션 값이 새 세션에 섞이지 않게 한다. value=null → 레거시(미설정/컬럼 미적용).
+  const [dbCourtCount, setDbCourtCount] = useState<{ sid: string; value: KdkCourtCount | null }>({ sid: '', value: null });
   const [scale, setScale] = useState(1);
   const [zoom, setZoom] = useState({ userZoom: 1, panX: 0, panY: 0 });
 
@@ -627,6 +744,10 @@ function KdkDisplayBoard() {
     // 게스트비 단일 출처. 숫자(≥0)만 반영, 그 외(null/컬럼 미적용)는 미설정으로 둔다(미차감).
     const gf = (data as { guest_fee?: unknown } | null)?.guest_fee;
     setDisplayGuestFee(typeof gf === 'number' && gf >= 0 ? gf : null);
+    // 코트 수 — 별도 쿼리(컬럼 미적용 환경에서도 위 조회가 깨지지 않게). fetchMatches 성공마다 호출되므로
+    //   새로고침 · 재연결 · 화면 복귀 시 DB 최신 값으로 다시 맞춰진다. 일시 조회 실패는 기존 값 유지.
+    const cc = await fetchSessionCourtCount(sid);
+    if (!cc.failed) setDbCourtCount({ sid, value: cc.courtCount });
   };
 
   const fetchMembers = async () => {
@@ -1022,6 +1143,10 @@ function KdkDisplayBoard() {
       }, (payload: any) => {
         if (payload.new) {
           setTickerMessage(payload.new.ticker_message ?? '');
+          // 코트 수 실시간 반영(MAINT-004) — 컬럼이 있는 환경에서만 payload 에 court_count 키가 있다.
+          if (Object.prototype.hasOwnProperty.call(payload.new, 'court_count')) {
+            setDbCourtCount({ sid: activeRealtimeSessionId, value: normalizeKdkCourtCount(payload.new.court_count) });
+          }
         }
       })
       .subscribe((status) => {
@@ -1062,14 +1187,15 @@ function KdkDisplayBoard() {
     if (sid) fetchMatches(sid); // fetchMatches 성공 → lastSync 갱신 → 공식 순위도 자동 재조회
   }, { enabled: !!sessionId });
 
-  // 코트 슬롯 수(4 또는 5). 운영 화면의 코트 수는 DB 에 저장되지 않으므로 전광판이 스스로 정한다.
-  //   1) ?courts=5 → 5코트(2+3) 강제   2) ?courts=4 → 기존 4코트 강제
-  //   3) 그 외 → 현재 세션 경기(matches, 이 세션만 조회됨) 중 5번 코트 배정 기록이 있으면 5코트.
+  // 코트 슬롯 수(3~6). 우선순위(MAINT-004, lib/kdk/courtCount.resolveDisplayCourtSlots):
+  //   1) DB kdk_session_meta.court_count(3~6) — KDK 최초 설정/세션 관리의 단일 기준. Realtime·재접속 시 재반영.
+  //   2) 테스트용 URL ?courts=3~6
+  //   3) 레거시(court_count NULL · 컬럼 미적용) — 기존 MAINT-001 규칙 그대로:
+  //      현재 세션 경기 중 5번 코트 배정 기록이 있으면 5코트, 아니면 4코트.
   //      5번 경기가 대기로 되돌려져 court 가 비어도 같은 세션 안에서는 5코트를 유지(화면 출렁임 방지).
   //   ※ 대기(waiting) 경기의 court 는 대진 저장 시 들어간 '경기 순번'이라 실제 코트가 아니다.
   //      실제 코트 투입을 뜻하는 playing/complete 만 5번 코트 사용 기록으로 인정한다(MAINT-001).
   const courtsParam = searchParams.get('courts');
-  const forcedCourtSlots = courtsParam === '5' ? 5 : courtsParam === '4' ? 4 : null;
   const hasCourtFiveRecord = useMemo(
     () => matches.some((match) => Number(match.court) === 5 && (match.status === 'playing' || match.status === 'complete')),
     [matches],
@@ -1079,17 +1205,25 @@ function KdkDisplayBoard() {
     if (hasCourtFiveRecord && resolvedSessionId) setCourtFiveSessionId(resolvedSessionId);
   }, [hasCourtFiveRecord, resolvedSessionId]);
   const autoCourtFive = hasCourtFiveRecord || (!!resolvedSessionId && courtFiveSessionId === resolvedSessionId);
-  const courtSlots: 4 | 5 = forcedCourtSlots ?? (autoCourtFive ? 5 : 4);
+  const currentSid = resolvedSessionId || sessionId;
+  const sessionDbCourtCount = dbCourtCount.sid && dbCourtCount.sid === currentSid ? dbCourtCount.value : null;
+  const { slots: courtSlots, source: courtSlotSource } = resolveDisplayCourtSlots({
+    dbCourtCount: sessionDbCourtCount,
+    courtsParam,
+    legacyCourtFive: autoCourtFive,
+  });
 
   const playingByCourt = useMemo(() => {
     const map = new Map<number, Match>();
-    matches
-      .filter((match) => match.status === 'playing' && match.court)
-      .forEach((match) => {
-        if (match.court && match.court >= 1 && match.court <= courtSlots) map.set(match.court, match);
-      });
+    matches.forEach((match) => {
+      const court = playingCourtOf(match);
+      if (court !== null && court <= courtSlots) map.set(court, match);
+    });
     return map;
   }, [matches, courtSlots]);
+
+  // 설정 코트 수를 넘는 진행 중 경기(서버는 무제한 배정) — 숨기지 않고 헤더 경고 + (3면) MATCH CENTER 에 표시.
+  const overflowMatches = useMemo(() => findOverflowPlayingMatches(matches, courtSlots), [matches, courtSlots]);
 
   const playingPlayerIds = useMemo(() => {
     const ids = new Set<string>();
@@ -1377,8 +1511,27 @@ function KdkDisplayBoard() {
                 {sessionTitle || sessionId || 'NO SESSION'}
               </h1>
             </div>
-            {/* MIDDLE column — flexible empty spacer (1fr) that guarantees the right cluster sits on the right side regardless of title length */}
-            <div aria-hidden="true" />
+            {/* MIDDLE column — flexible spacer (1fr) that guarantees the right cluster sits on the right side regardless of title length.
+                MAINT-004: 설정 코트 수를 넘는 진행 중 경기가 있을 때만 이 빈 칸에 운영 경고를 띄운다(평소엔 비어 있음 · 레이아웃 불변). */}
+            <div className="flex min-w-0 items-center justify-center" style={{ paddingInline: 16 }}>
+              {overflowMatches.length > 0 && (
+                <div
+                  data-court-overflow
+                  className="flex min-w-0 max-w-full items-center gap-2.5 rounded-[12px] bg-[#F2C765] text-[#3A2600] shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
+                  style={{ padding: '8px 16px' }}
+                >
+                  <span className="shrink-0 text-[20px] leading-none">⚠</span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black uppercase leading-none tracking-[0.2em]">코트 초과 {overflowMatches.length}경기 · {courtSlotSource === 'db' ? '설정' : '표시'} {courtSlots}면</p>
+                    <p className="mt-1 truncate text-[17px] font-black leading-none">
+                      {overflowMatches
+                        .map((m) => `COURT ${playingCourtOf(m)}${matchNumberMap.get(m.id) ? ` · M${String(matchNumberMap.get(m.id)).padStart(2, '0')}` : ''}`)
+                        .join('  /  ')}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
             {/* RIGHT column — stats + TIME + LIVE; anchored to the right edge by the grid template */}
             <div className="flex shrink-0 items-center gap-3">
               <div className="flex items-center gap-2">
@@ -1434,10 +1587,11 @@ function KdkDisplayBoard() {
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_460px] gap-4">
 
             <div className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_136px] gap-4">
-              {courtSlots === 5 ? (
+              {courtSlots === 5 || courtSlots === 6 ? (
                 // 5코트: 상단 1·2번(기존 카드 크기 그대로) + 하단 3·4·5번(compact). 행 높이는 기존 2×2 와 동일.
+                // 6코트(MAINT-004): 3+3 — 두 행 모두 5코트 하단과 같은 compact 카드(폭·높이·이름 폰트 규칙 동일).
                 <div className="grid min-h-0 min-w-0 grid-rows-2 gap-4">
-                  {[[1, 2], [3, 4, 5]].map((row) => (
+                  {(courtSlots === 6 ? [[1, 2, 3], [4, 5, 6]] : [[1, 2], [3, 4, 5]]).map((row) => (
                     <div key={row.join('-')} className={row.length === 3 ? 'grid min-h-0 min-w-0 grid-cols-3 gap-4' : 'grid min-h-0 min-w-0 grid-cols-2 gap-4'}>
                       {row.map((court) => {
                         const courtMatch = playingByCourt.get(court);
@@ -1459,6 +1613,24 @@ function KdkDisplayBoard() {
               ) : (
               <div className="grid min-h-0 min-w-0 grid-cols-2 grid-rows-2 gap-4">
                 {[1, 2, 3, 4].map((court) => {
+                  // 3코트(MAINT-004): 기존 2×2 그대로, 4번째 칸은 코트가 아닌 MATCH CENTER 운영 정보 패널.
+                  if (courtSlots === 3 && court === 4) {
+                    return (
+                      <MatchCenterPanel
+                        key="match-center"
+                        playingCount={playingCount}
+                        courtSlots={courtSlots}
+                        waitingCount={waitingMatches.length}
+                        completedCount={completedMatches.length}
+                        totalMatches={totalMatches}
+                        progressPercent={progressPercent}
+                        recentCompleted={completedMatches.slice(0, 3)}
+                        overflowMatches={overflowMatches}
+                        playerLookup={playerLookup}
+                        matchNumberMap={matchNumberMap}
+                      />
+                    );
+                  }
                   const courtMatch = playingByCourt.get(court);
                   return (
                     <CourtCard

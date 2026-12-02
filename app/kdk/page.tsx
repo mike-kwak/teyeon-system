@@ -36,6 +36,8 @@ import { useBodyScrollLock } from '@/lib/useBodyScrollLock';
 import type { ClubSchedule } from '@/lib/clubScheduleData';
 import KdkSpotlightEntry, { KdkSpotlightManager } from '@/components/kdk/spotlight/KdkSpotlightEntry';
 import { isCourtReturnOfficer, isCourtReturnRpcKnownMissing, isMissingRpcError, markCourtReturnRpcMissing, type LinkedMemberRow } from '@/lib/kdk/courtReturnAccess';
+import { DEFAULT_KDK_COURT_COUNT, KDK_COURT_COUNT_OPTIONS, maxPlayingCourt, normalizeKdkCourtCount, type KdkCourtCount } from '@/lib/kdk/courtCount';
+import { courtCountSaveFailureMessage, fetchSessionCourtCount, saveSessionCourtCount } from '@/lib/kdk/courtCountService';
 
 
 // KDK 대진 생성 스텝 공통 하단 여백 — inline-CTA(다음/생성) 스텝의 실제 스크롤 콘텐츠 끝에
@@ -352,8 +354,13 @@ export default function KDKPage() {
     const [attendeeConfigs, setAttendeeConfigs] = useState<Record<string, AttendeeConfig>>({});
 
     const [genMode, setGenMode] = useState<KDKConcept>('RANDOM');
-    const [totalCourts, setTotalCourts] = useState(99); // [v17.0] 무제한 코트 지원 (CEO 지시)
-    const [totalCourtsInput, setTotalCourtsInput] = useState('99');
+    // 최초 설정의 코트 수 선택(3/4/5/6면, MAINT-004). 대진 저장 시 kdk_session_meta.court_count 로 저장된다.
+    //   ※ 경기 투입(start_kdk_match)은 이 값과 무관하게 기존 '빈 최저 코트 · 무제한' 정책 그대로.
+    const [totalCourts, setTotalCourts] = useState<KdkCourtCount>(DEFAULT_KDK_COURT_COUNT);
+    // 현재 세션에 저장된 코트 수(DB 단일 기준). null = 레거시(미설정) 또는 조회 전.
+    const [sessionCourtCount, setSessionCourtCount] = useState<KdkCourtCount | null>(null);
+    const [courtCountColumnMissing, setCourtCountColumnMissing] = useState(false);
+    const [courtCountSaving, setCourtCountSaving] = useState(false);
     const [matchTime, setMatchTime] = useState(30);
     const [fixedPartners, setFixedPartners] = useState<[string, string][]>([]);
     const [fixedTeamMode, setFixedTeamMode] = useState(false);
@@ -376,10 +383,6 @@ export default function KDKPage() {
     // 공식 결과 확정(teyeon_archive_v1.is_official) 후 게스트비 수정 잠금.
     //   Archive 스냅샷과 라이브 값이 어긋나지 않도록, 확정된 세션은 guest_fee 를 바꿀 수 없다.
     const [officialLocked, setOfficialLocked] = useState(false);
-
-    useEffect(() => {
-        setTotalCourtsInput(String(totalCourts));
-    }, [totalCourts]);
 
     const [accountInfo, setAccountInfo] = useState("카카오뱅크 3333-01-5235337 (곽민섭)");
     // currentTime 시계 state 제거: 어떤 렌더에서도 읽히지 않는 미사용 상태였고,
@@ -549,6 +552,15 @@ export default function KDKPage() {
         return { enabled: raw.enabled === true, groups };
     };
 
+    const refreshSessionCourtCount = async (sid: string) => {
+        if (!sid) return;
+        const res = await fetchSessionCourtCount(sid);
+        if (res.failed) return; // 일시 조회 실패 — 기존 값 유지(다음 진입/모달 열기 때 재조회)
+        setCourtCountColumnMissing(res.columnMissing);
+        setSessionCourtCount(res.courtCount);
+        if (res.courtCount) setTotalCourts(res.courtCount);
+    };
+
     const loadTickerMsg = async (sid: string) => {
         if (!sid) return;
         // ticker_message + club_schedule_id + group_courts 동시 로드. 컬럼 미적용 환경
@@ -572,6 +584,9 @@ export default function KDKPage() {
         setTickerMsg(row?.ticker_message ?? '');
         setLinkedScheduleId(row?.club_schedule_id ?? null);
         setGroupCourts(normalizeGroupCourts(row?.group_courts));
+        // 코트 수(MAINT-004) — 별도 쿼리. court_count 컬럼 미적용 환경에서도 위 조회는 그대로 동작한다.
+        //   새로고침 · 다른 기기 진입 시 DB 값으로 복원. null = 레거시 세션.
+        await refreshSessionCourtCount(sid);
         // 게스트비 snapshot 복원 — kdk_session_meta.guest_fee 단일 출처. null = 미설정 → guestFee=null 유지.
         //   상수 fallback(10,000) 금지. 0 은 유효한 확정값이므로 null 과 반드시 구분한다.
         const storedFee = row?.guest_fee;
@@ -821,6 +836,14 @@ export default function KDKPage() {
                         return;
                     }
                     seen.set(c, g);
+                }
+            }
+            // MAINT-004: 세션 코트 수가 설정돼 있으면 그 범위 밖 코트는 저장하지 않는다(레거시 null 은 기존대로).
+            if (sessionCourtCount) {
+                const outside = Array.from(seen.keys()).filter(c => c > sessionCourtCount).sort((a, b) => a - b);
+                if (outside.length > 0) {
+                    alert(`설정 코트 수(${sessionCourtCount}면)를 넘는 코트가 선택되어 있습니다: ${outside.join(', ')}번\n해당 코트를 해제하거나 코트 수를 먼저 늘려주세요.`);
+                    return;
                 }
             }
         }
@@ -1535,6 +1558,12 @@ export default function KDKPage() {
         }
     }, [activeSessionId, kdkEntryMode]);
 
+    // 세션 관리 모달을 열 때 코트 수 재조회 — 다른 운영자 기기에서 바꾼 값을 반영(MAINT-004).
+    useEffect(() => {
+        if (showMemberEditModal && activeSessionId) refreshSessionCourtCount(activeSessionId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [showMemberEditModal, activeSessionId]);
+
     // [v25.0] Guest Access Auto Router
     useEffect(() => {
         // KDK 관리자는 판정 조회가 끝나기 전 잠깐 false 이므로, 조회가 끝난 뒤에만 이동시킨다(CEO·ADMIN 은 즉시 true).
@@ -2216,26 +2245,59 @@ export default function KDKPage() {
         }
     };
 
-    const clampTotalCourts = (value: number) => {
-        const numericValue = Number.isFinite(value) ? Math.trunc(value) : 1;
-        return Math.min(99, Math.max(1, numericValue));
-    };
-
+    // 코트 수 선택 — 3/4/5/6 외 값은 기본 4면으로(MAINT-004).
     const commitTotalCourts = (value: number) => {
-        const nextValue = clampTotalCourts(value);
-        setTotalCourts(nextValue);
-        setTotalCourtsInput(String(nextValue));
+        setTotalCourts(normalizeKdkCourtCount(value) ?? DEFAULT_KDK_COURT_COUNT);
     };
 
-    const handleTotalCourtsInputChange = (value: string) => {
-        const digitsOnly = value.replace(/[^\d]/g, '');
-        setTotalCourtsInput(digitsOnly);
-        if (!digitsOnly) return;
-        commitTotalCourts(Number(digitsOnly));
+    // 새 세션의 코트 수 저장 — 대진(matches) 저장이 성공한 뒤 호출한다.
+    //   실패해도 세션 생성은 막지 않는다(경기 진행·투입은 코트 수와 무관). 대신 명확히 알리고,
+    //   전광판은 레거시 방식으로 표시된다. 세션 관리에서 다시 저장할 수 있다.
+    const persistNewSessionCourtCount = async (targetSessionId: string, count: KdkCourtCount) => {
+        const result = await saveSessionCourtCount(targetSessionId, clubId, count);
+        if (result.ok) {
+            setSessionCourtCount(result.courtCount);
+            setCourtCountColumnMissing(false);
+            return;
+        }
+        if (result.reason === 'column_missing') setCourtCountColumnMissing(true);
+        console.warn('[KDK/courtCount] 저장 실패:', result);
+        alert(courtCountSaveFailureMessage(result, 'after_draw'));
     };
 
-    const handleTotalCourtsInputBlur = () => {
-        commitTotalCourts(Number(totalCourtsInput || totalCourts || 1));
+    // 세션 관리 — KDK 관리자 코트 수 변경. 저장 성공 시에만 화면 값을 바꾼다.
+    //   진행 중 경기가 새 코트 수를 넘는 코트에 있으면 확인을 받는다(경기·코트는 바뀌지 않고, 전광판이 초과 경고 표시).
+    const changeSessionCourtCount = async (next: KdkCourtCount) => {
+        if (!activeSessionId || !canManageKdk) return;
+        if (!guardWriteAction('코트 수 변경')) return; // 촬영 보호 모드 차단
+        if (next === sessionCourtCount) return;
+        const maxCourt = maxPlayingCourt(matches);
+        if (maxCourt > next) {
+            const over = matches
+                .filter(m => m.status === 'playing' && Number(m.court) > next)
+                .map(m => `COURT ${m.court}`)
+                .join(', ');
+            const ok = window.confirm(
+                `현재 ${over} 에서 경기가 진행 중입니다.\n\n` +
+                `코트 수를 ${next}면으로 바꿔도 진행 중인 경기와 코트 번호는 바뀌지 않습니다.\n` +
+                `전광판에는 ${next}면만 표시되고, ${next}번을 넘는 코트의 경기는 '코트 초과' 경고로 표시됩니다.\n\n` +
+                '변경하시겠습니까?'
+            );
+            if (!ok) return;
+        }
+        setCourtCountSaving(true);
+        try {
+            const result = await saveSessionCourtCount(activeSessionId, clubId, next);
+            if (result.ok) {
+                setSessionCourtCount(result.courtCount);
+                setCourtCountColumnMissing(false);
+            } else {
+                if (result.reason === 'column_missing') setCourtCountColumnMissing(true);
+                alert(courtCountSaveFailureMessage(result));
+            }
+        } finally {
+            setCourtCountSaving(false);
+        }
     };
 
     const toggleMember = (id: string) => {
@@ -2516,6 +2578,7 @@ export default function KDKPage() {
             persistManualGroupCache(sessionId, buildGroupCacheFromMatches(formattedMatches));
 
             // [v34.2] Resilient Sync: Try Full Sync first, Fallback to Legacy if DB schema is stale
+            let autoMatchesSaved = false;
             try {
                 const fullDbMatches = formattedMatches.map(m => ({
                     id: String(m.id),
@@ -2561,10 +2624,14 @@ export default function KDKPage() {
                     setSyncErrorMsg(null);
                     console.log("✅ Full Live Match Sync Success");
                 }
+                autoMatchesSaved = true;
             } catch (err: any) {
                 console.error("Critical Sync Failure:", err);
                 alert(`🚨 DB 통신 중대한 에러!\n${err.message}`);
             }
+
+            // 코트 수 저장(MAINT-004) — 대진 저장이 성공한 경우에만. 실패해도 진행은 막지 않고 안내한다.
+            if (autoMatchesSaved) await persistNewSessionCourtCount(sessionId, totalCourts);
 
             if (window.navigator?.vibrate) window.navigator.vibrate([100, 50, 100]); // 딩-동!
             setMatches(formattedMatches);
@@ -2765,6 +2832,8 @@ export default function KDKPage() {
             setSelectedSessionId(manualSessionId);
             setSessionTitle(title);
             setShowGateway(false);
+            // 코트 수 저장(MAINT-004) — 대진 저장 성공 후. 실패해도 세션 생성은 유지하고 명확히 안내한다.
+            await persistNewSessionCourtCount(manualSessionId, totalCourts);
             // 게스트 출생연도 영속화 — ① 영구 프로필(재참여 자동 불러오기, 비운 값은 null 로 되돌림)
             // ② 세션 snapshot(kdk_session_attendee_meta) — 폰·전광판·타 기기의 유일한 계산 입력.
             //    snapshot 저장이 '성공한 경우에만' attendeeConfigs 에 birthYear 를 반영한다 —
@@ -5468,7 +5537,7 @@ A    1    봉준    상윤    영호    광현    19:00`}
                 ...(invalidRows.length > 0 ? [`Invalid rows: ${invalidRows.length}`] : []),
                 ...(rowsWithoutGroup.length > 0 ? [`Missing groupName rows: ${rowsWithoutGroup.length}`] : []),
                 ...(rowsWithoutTime.length > 0 ? [`Rows without time: ${rowsWithoutTime.length}`] : []),
-                ...(totalCourts < 1 || totalCourts > 99 ? [`Invalid courts: ${totalCourts}`] : []),
+                ...(normalizeKdkCourtCount(totalCourts) === null ? [`Invalid courts: ${totalCourts}`] : []),
             ];
 
             return {
@@ -5488,8 +5557,7 @@ A    1    봉준    상윤    영호    광현    19:00`}
         const isStep2ButtonDisabled = isGenerating || (isManualRulesMode && (
             !manualMemberGate.ready ||   // 회원 목록 미확보 — 전원 GUEST 저장 차단
             manualExpectedSummary.totalMatches === 0 ||
-            totalCourts < 1 ||
-            totalCourts > 99
+            normalizeKdkCourtCount(totalCourts) === null
         ));
         const timeOptions = ["18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00"];
         const availablePlayersForPartnering = [...allMembers, ...tempGuests].filter(m => 
@@ -5931,37 +5999,41 @@ A    1    봉준    상윤    영호    광현    19:00`}
                                 STEP 3 · 규칙 설정
                             </h4>
 
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#F8FBFE', padding: '0 18px', height: '72px', borderRadius: '16px', border: '1px solid #E1EAF5' }}>
-                                <span style={{ fontSize: '13px', fontWeight: 800, color: '#0F2747', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Courts</span>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '170px', height: '40px' }}>
-                                    <button type="button" onClick={() => commitTotalCourts(totalCourts - 1)} style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#FFFFFF', border: '1px solid #DCE8F5', color: '#1F5FB5', fontSize: '22px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>−</button>
-                                    <input
-                                        aria-label="Total Courts"
-                                        inputMode="numeric"
-                                        max={99}
-                                        min={1}
-                                        onBlur={handleTotalCourtsInputBlur}
-                                        onChange={(event) => handleTotalCourtsInputChange(event.target.value)}
-                                        pattern="[0-9]*"
-                                        type="text"
-                                        value={totalCourtsInput}
-                                        style={{
-                                            width: '70px',
-                                            height: '40px',
-                                            borderRadius: '12px',
-                                            border: '1px solid #C7DCF1',
-                                            background: '#EAF3FC',
-                                            color: '#1F5FB5',
-                                            fontSize: '24px',
-                                            fontWeight: 900,
-                                            textAlign: 'center',
-                                            outline: 'none',
-                                            flex: 'none',
-                                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6)'
-                                        }}
-                                    />
-                                    <button type="button" onClick={() => commitTotalCourts(totalCourts + 1)} style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#FFFFFF', border: '1px solid #DCE8F5', color: '#1F5FB5', fontSize: '22px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>+</button>
+                            {/* 코트 수(MAINT-004) — 3/4/5/6면. 대진 저장 시 세션 설정(kdk_session_meta.court_count)으로 저장되고
+                                LIVE COURT · 전광판(/kdk/display)이 같은 코트 수를 자동 표시한다. 경기 투입 규칙(빈 최저 코트)은 그대로. */}
+                            <div data-kdk-court-count style={{ background: '#F8FBFE', padding: '14px 18px', borderRadius: '16px', border: '1px solid #E1EAF5' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: '13px', fontWeight: 800, color: '#0F2747', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Courts</span>
+                                    <div role="radiogroup" aria-label="코트 수" style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+                                        {KDK_COURT_COUNT_OPTIONS.map((n) => {
+                                            const active = totalCourts === n;
+                                            return (
+                                                <button
+                                                    key={n}
+                                                    type="button"
+                                                    role="radio"
+                                                    aria-checked={active}
+                                                    data-court-option={n}
+                                                    onClick={() => commitTotalCourts(n)}
+                                                    style={{
+                                                        minWidth: 46, height: 40, padding: '0 8px', borderRadius: 12,
+                                                        background: active ? 'linear-gradient(90deg, #2563EB 0%, #1D9BF0 100%)' : '#FFFFFF',
+                                                        border: active ? 'none' : '1px solid #DCE8F5',
+                                                        color: active ? '#FFFFFF' : '#1F5FB5',
+                                                        fontSize: 16, fontWeight: 900,
+                                                        boxShadow: active ? '0 6px 14px rgba(37,99,235,0.24)' : 'none',
+                                                        cursor: 'pointer', flex: 'none',
+                                                    }}
+                                                >
+                                                    {n}면
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
+                                <p style={{ margin: '9px 0 0', fontSize: 10.5, fontWeight: 700, color: '#7A93B3', lineHeight: 1.5, wordBreak: 'keep-all' }}>
+                                    선택한 코트 수가 LIVE COURT 와 전광판(/kdk/display)에 자동으로 똑같이 표시됩니다. 경기 투입 방식은 바뀌지 않습니다.
+                                </p>
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#F8FBFE', padding: '0 18px', height: '72px', borderRadius: '16px', border: '1px solid #E1EAF5' }}>
@@ -6070,7 +6142,7 @@ A    1    봉준    상윤    영호    광현    19:00`}
                             <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                                 {[
                                     ['총 경기', manualExpectedSummary.totalMatches],
-                                    ['코트', totalCourts],
+                                    ['코트', `${totalCourts}면`],
                                     ['참가자', manualPlayerNames.length],
                                     ['게스트', manualMemberGate.ready ? manualExpectedSummary.guestNames.length : '—'],
                                     ['A조', manualExpectedSummary.groupA],
@@ -6921,8 +6993,12 @@ A    1    봉준    상윤    영호    광현    19:00`}
                 const selectedMaxCourt = Object.values(groupCourts.groups || {}).reduce(
                     (mx, arr) => Math.max(mx, ...(arr.length ? arr : [0])), 0
                 );
-                const realTotalCourts = totalCourts > 0 && totalCourts <= 12 ? totalCourts : 0;
-                const courtButtonCount = Math.min(12, Math.max(4, usedMaxCourt, selectedMaxCourt, realTotalCourts));
+                // MAINT-004: 세션 코트 수(DB)가 있으면 그 범위(1~N)를 기준으로 표시한다.
+                //   이미 저장된 조별 코트가 범위를 넘으면(코트 수를 줄인 경우) 해제할 수 있게 그 번호까지 표시하고 경고 표기.
+                //   레거시(null) 세션은 기존 계산 그대로.
+                const courtButtonCount = sessionCourtCount
+                    ? Math.max(sessionCourtCount, selectedMaxCourt)
+                    : Math.min(12, Math.max(4, usedMaxCourt, selectedMaxCourt));
                 const courtButtons = Array.from({ length: courtButtonCount }, (_, i) => i + 1);
                 // MATCH SPOTLIGHT 관리 — CEO·ADMIN·KDK 관리자(canManageKdk). 세션이 있을 때만.
                 const canSpotlight = canManageKdk && !!activeSessionId;
@@ -7168,6 +7244,50 @@ A    1    봉준    상윤    영호    광현    19:00`}
                                         </p>
                                     </div>
 
+                                    {/* 코트 수(MAINT-004) — KDK 관리자(canManageKdk) 전용. kdk_session_meta.court_count 단일 기준.
+                                        전광판이 같은 값을 Realtime 으로 반영한다. 경기 투입(빈 최저 코트 · 무제한)과 진행 중 경기는 바뀌지 않는다. */}
+                                    <div data-kdk-session-court-count style={{ marginTop: 18, paddingTop: 16, borderTop: '1px dashed #E1EAF5' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                            <label style={{ fontSize: 11.5, fontWeight: 900, color: '#3F5B82' }}>코트 수</label>
+                                            <span style={{ fontSize: 9.5, fontWeight: 800, color: courtCountColumnMissing ? '#B7791F' : '#94A3B8', letterSpacing: '0.02em' }}>
+                                                {courtCountSaving ? '저장 중' : courtCountColumnMissing ? 'DB 미적용' : sessionCourtCount ? `${sessionCourtCount}면 설정됨` : '미설정(기존 방식)'}
+                                            </span>
+                                        </div>
+                                        <div role="radiogroup" aria-label="세션 코트 수" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                                            {KDK_COURT_COUNT_OPTIONS.map((n) => {
+                                                const active = sessionCourtCount === n;
+                                                return (
+                                                    <button
+                                                        key={n}
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={active}
+                                                        data-session-court-option={n}
+                                                        onClick={() => changeSessionCourtCount(n)}
+                                                        disabled={courtCountSaving || !activeSessionId}
+                                                        className="transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                                                        style={{
+                                                            height: 40, borderRadius: 12,
+                                                            background: active ? '#2563EB' : '#FFFFFF',
+                                                            border: active ? 'none' : '1px solid #DCE8F5',
+                                                            color: active ? '#FFFFFF' : '#1F5FB5',
+                                                            fontSize: 14, fontWeight: 900,
+                                                            boxShadow: active ? '0 6px 14px rgba(37,99,235,0.24)' : 'none',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        {n}면
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <p style={{ margin: '8px 0 0', fontSize: 10, fontWeight: 600, color: courtCountColumnMissing ? '#B7791F' : '#94A3B8', lineHeight: 1.5, wordBreak: 'keep-all' }}>
+                                            {courtCountColumnMissing
+                                                ? '운영 DB에 코트 수 컬럼이 아직 없습니다. 전광판은 기존 방식(4면 · 5번 코트 사용 시 5면)으로 표시됩니다.'
+                                                : '전광판이 이 코트 수로 자동 표시됩니다. 진행 중인 경기와 경기 투입 방식은 바뀌지 않습니다.'}
+                                        </p>
+                                    </div>
+
                                     {/* 조별 코트 운영 — 조마다 사용할 코트를 지정. 변경은 다음 신규 투입부터 적용. */}
                                     <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px dashed #E1EAF5' }}>
                                         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
@@ -7190,17 +7310,20 @@ A    1    봉준    상윤    영호    광현    19:00`}
                                                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                                                                 {courtButtons.map((c) => {
                                                                     const active = selected.includes(c);
+                                                                    // 세션 코트 수를 넘는 번호(코트 수를 줄인 뒤 남은 선택) — 해제만 의미 있음.
+                                                                    const outOfRange = !!sessionCourtCount && c > sessionCourtCount;
                                                                     return (
                                                                         <button
                                                                             key={`${g}-${c}`}
                                                                             type="button"
                                                                             onClick={() => toggleGroupCourt(g, c)}
+                                                                            title={outOfRange ? `설정 코트 수(${sessionCourtCount}면) 밖의 코트` : undefined}
                                                                             style={{
                                                                                 minWidth: 44, height: 40, padding: '0 12px',
                                                                                 borderRadius: 12,
-                                                                                background: active ? '#2563EB' : '#FFFFFF',
-                                                                                border: active ? 'none' : '1px solid #DCE8F5',
-                                                                                color: active ? '#FFFFFF' : '#56729A',
+                                                                                background: active ? (outOfRange ? '#B7791F' : '#2563EB') : '#FFFFFF',
+                                                                                border: active ? 'none' : outOfRange ? '1px dashed #E0B25A' : '1px solid #DCE8F5',
+                                                                                color: active ? '#FFFFFF' : outOfRange ? '#B7791F' : '#56729A',
                                                                                 fontSize: 14, fontWeight: 900,
                                                                                 boxShadow: active ? '0 6px 14px rgba(37,99,235,0.24)' : 'none',
                                                                                 cursor: 'pointer', transition: 'all 0.12s',
@@ -7217,6 +7340,11 @@ A    1    봉준    상윤    영호    광현    19:00`}
                                             </div>
                                         )}
 
+                                        {groupCourts.enabled && !!sessionCourtCount && selectedMaxCourt > sessionCourtCount && (
+                                            <p style={{ margin: '12px 0 0', fontSize: 10.5, fontWeight: 800, lineHeight: 1.5, color: '#B7791F', wordBreak: 'keep-all' }}>
+                                                설정 코트 수({sessionCourtCount}면)를 넘는 코트가 선택되어 있습니다. 점선 표시 코트를 해제한 뒤 저장해 주세요.
+                                            </p>
+                                        )}
                                         <p style={{ margin: '12px 0 0', fontSize: 10.5, fontWeight: 700, lineHeight: 1.5, color: '#94A3B8' }}>
                                             변경된 코트 설정은 다음 경기 투입부터 적용됩니다. 진행 중인 경기 코트는 바뀌지 않습니다.
                                         </p>
