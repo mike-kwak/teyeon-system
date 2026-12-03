@@ -8,7 +8,8 @@
 //
 //   ⚠ 일반 POST 전체를 빼지 않는다. 읽기 RPC · GET · KDK · 그 밖의 쓰기는 기존 재시도 그대로다.
 //   ⚠ RPC 경로를 **정확히 일치**로만 본다(이름 일부 일치 금지 — start_kdk_match 등과 섞이지 않게).
-//   ⚠ 이름은 실제 호출 코드와 대조했다: lib/tournaments/matchAdminService.ts · bracketAdminService.ts.
+//   ⚠ 이름은 실제 호출 코드와 대조했다: lib/tournaments/matchAdminService.ts · bracketAdminService.ts ·
+//     lib/friendship/adminService.ts · operateService.ts.
 
 /** 자동 재시도에서 빼는 조작 RPC — 대회 경기 한 건의 상태 · 결과를 바꾼다(expected version 사용). */
 export const NO_RETRY_RPCS: ReadonlySet<string> = new Set([
@@ -24,6 +25,23 @@ export const NO_RETRY_RPCS: ReadonlySet<string> = new Set([
   'amend_completed_match_score',
   'cancel_match',
   'restore_cancelled_match',
+  // 교류전(FRIENDSHIP) 쓰기 RPC 전부 — 응답만 잃은 뒤 재전송하면 stale · slug_taken · duplicate_existing 으로 돌아와
+  //   화면이 자기 성공을 실패로 오인한다. 결과 판정은 화면이 재조회(verifyByRefetch)로 한다.
+  //   ⚠ 이름은 lib/friendship/{adminService,operateService}.ts 의 호출 이름과 같다(정확히 일치 · 'friendship_' 접두사).
+  //   ⚠ 읽기 RPC(get_public_friendship_event · get_admin_friendship_event · get_friendship_banners · friendship_list_staff)는 넣지 않는다.
+  'friendship_create_event',
+  'friendship_update_event',
+  'friendship_upsert_club',
+  'friendship_upsert_players',
+  'friendship_set_courts',
+  'friendship_replace_draw',
+  'friendship_set_staff',
+  'friendship_start_match',
+  'friendship_return_match',
+  'friendship_complete_match',
+  'friendship_amend_score',
+  'friendship_set_match_cancelled',
+  'friendship_save_waiting_match',   // F1.1
 ]);
 
 const RPC_PATH = /\/rest\/v1\/rpc\/([^/?#]+)$/;
