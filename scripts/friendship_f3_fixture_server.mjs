@@ -125,6 +125,87 @@ async function seed() {
 }
 await seed();
 
+// ── F4 시드: 경기 운영 규모(가상) ──
+//   qa-ops : split · A조 코트 1·3·5 / B조 7·8·11(비연속) · 40명(긴 이름 포함) · 3라운드 30경기 · 진행 2 · 완료 2 · 취소 1 · live
+//   qa-uni : unified · 코트 2·4·6·9·10·12 · 16명 · 2라운드 8경기 · 진행 1 · live
+//   qa-fin : split · finished · 완료 2 · 취소 1(복원 → 종료 취소 흐름 확인용)
+const LONG = ['남궁민수아라비안나이트', '황보다솜이별빛하늘', '제갈공명현명한선수', '선우하늘빛가득히'];
+async function makeEvent(slug, title, { mode, courts, nPlayers, groups }) {
+  await asCeo('friendship_create_event', { p_slug: slug, p_title: title });
+  let e = await ver(slug);
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { event_date: '2026-12-13', starts_at: '2026-12-13T10:00:00+09:00', venue: 'SK 소정 테니스장(QA)', ops_mode: mode }, p_expected_version: e.version });
+  for (const [code, color, sort] of [['TEYEON', '#2563EB', 1], ['MINAMZ', '#C24E19', 2]]) {
+    await asCeo('friendship_upsert_club', { p_event: e.id, p_code: code, p_name: code, p_short_name: null, p_color: color, p_logo_url: null, p_sort: sort });
+  }
+  const players = [];
+  for (let i = 0; i < nPlayers; i += 1) {
+    const g = groups ? groups[Math.floor(i / (nPlayers / groups.length))] : null;
+    const name = i < LONG.length ? LONG[i] : `${SUR[i % 20]}${GIV[(i * 7) % 20]}${i}`;
+    players.push({ name, club: i % 2 ? 'MINAMZ' : 'TEYEON', stars: i % 3, group: g ?? '', member_id: null, active: true });
+  }
+  await asCeo('friendship_upsert_players', { p_event: e.id, p_players: players });
+  await asCeo('friendship_set_courts', { p_event: e.id, p_courts: courts.map(([n, g]) => ({ court_no: n, group: g ?? '', active: true })) });
+  const ids = (await db.query('select id, display_name from friendship_players where event_id=$1', [e.id])).rows;
+  const byName = new Map(ids.map((r) => [r.display_name, r.id]));
+  return { id: e.id, pid: players.map((p) => byName.get(p.name)), groupOf: players.map((p) => p.group || null) };
+}
+function roundRobin(pids, rounds, seqStart, group) {
+  // 라운드마다 i → (i*mult + r) mod n 으로 섞는다(n 과 서로소 mult → 라운드 안 중복 없음)
+  const n = pids.length;
+  const mults = [1, 3, 7, 9, 11, 13];
+  const out = [];
+  let seq = seqStart;
+  for (let r = 1; r <= rounds; r += 1) {
+    const perm = Array.from({ length: n }, (_, i) => pids[(i * mults[r - 1] + r) % n]);
+    for (let k = 0; k + 3 < n; k += 4) out.push({ round: r, seq: seq++, group: group ?? '', kind: k === 0 ? 'club_battle' : 'mixed', team1: [perm[k], perm[k + 1]], team2: [perm[k + 2], perm[k + 3]] });
+  }
+  return out;
+}
+async function goLive(slug) {
+  for (const s of ['roster', 'draw']) { const e = await ver(slug); await asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: s }, p_expected_version: e.version }); }
+  let e = await ver(slug);
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { win_score: 6, tie_policy: 'reject' }, p_expected_version: e.version });
+  e = await ver(slug);
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: 'live' }, p_expected_version: e.version });
+}
+const mrow = async (ev, seq) => (await db.query('select id, version from friendship_matches where event_id=$1 and seq=$2', [ev, seq])).rows[0];
+async function startAt(ev, seq, court) { const m = await mrow(ev, seq); return asCeo('friendship_start_match', { p_match: m.id, p_court: court, p_expected_version: m.version }); }
+async function complete(ev, seq, s1, s2) { const m = await mrow(ev, seq); return asCeo('friendship_complete_match', { p_match: m.id, p_score1: s1, p_score2: s2, p_expected_version: m.version }); }
+async function cancel(ev, seq) { const m = await mrow(ev, seq); return asCeo('friendship_set_match_cancelled', { p_match: m.id, p_cancel: true, p_reason: 'QA 취소', p_expected_version: m.version }); }
+async function seedOps() {
+  // qa-ops
+  const o = await makeEvent('qa-ops', 'QA 경기 운영 · 분할', { mode: 'split', courts: [[1, 'A'], [3, 'A'], [5, 'A'], [7, 'B'], [8, 'B'], [11, 'B']], nPlayers: 40, groups: ['A', 'B'] });
+  const A = o.pid.slice(0, 20); const B = o.pid.slice(20);
+  const drawA = roundRobin(A, 3, 1, 'A');            // seq 1~15
+  const drawB = roundRobin(B, 3, 16, 'B');           // seq 16~30
+  await asCeo('friendship_replace_draw', { p_event: o.id, p_matches: [...drawA, ...drawB].sort((x, y) => x.round - y.round || x.seq - y.seq) });
+  await goLive('qa-ops');
+  await startAt(o.id, 1, 1);
+  await startAt(o.id, 2, 3); await complete(o.id, 2, 6, 4);
+  await startAt(o.id, 16, 7);
+  await startAt(o.id, 17, 8); await complete(o.id, 17, 2, 6);
+  await cancel(o.id, 30);
+  await db.query(`insert into friendship_staff (event_id, user_id, role) values ($1, $2, 'admin'), ($1, $3, 'scorer')`, [o.id, PERSONAS['qa-admin'].id, PERSONAS['qa-scorer'].id]);
+  // qa-uni
+  const u = await makeEvent('qa-uni', 'QA 경기 운영 · 통합', { mode: 'unified', courts: [[2], [4], [6], [9], [10], [12]], nPlayers: 16, groups: null });
+  await asCeo('friendship_replace_draw', { p_event: u.id, p_matches: roundRobin(u.pid, 2, 1, null) });
+  await goLive('qa-uni');
+  await startAt(u.id, 1, null);
+  await db.query(`insert into friendship_staff (event_id, user_id, role) values ($1, $2, 'admin'), ($1, $3, 'scorer')`, [u.id, PERSONAS['qa-admin'].id, PERSONAS['qa-scorer'].id]);
+  // qa-fin
+  const f = await makeEvent('qa-fin', 'QA 경기 운영 · 종료', { mode: 'split', courts: [[1, 'A'], [7, 'B']], nPlayers: 8, groups: ['A', 'B'] });
+  await asCeo('friendship_replace_draw', { p_event: f.id, p_matches: [...roundRobin(f.pid.slice(0, 4), 1, 1, 'A'), ...roundRobin(f.pid.slice(4), 1, 2, 'B'),
+    { round: 2, seq: 3, group: 'A', kind: 'mixed', team1: [f.pid[0], f.pid[2]], team2: [f.pid[1], f.pid[3]] }] });
+  await goLive('qa-fin');
+  await startAt(f.id, 1, 1); await complete(f.id, 1, 6, 1);
+  await startAt(f.id, 2, 7); await complete(f.id, 2, 3, 6);
+  await cancel(f.id, 3);
+  let e = await ver('qa-fin');
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: 'finished' }, p_expected_version: e.version });
+  await db.query(`insert into friendship_staff (event_id, user_id, role) values ($1, $2, 'admin'), ($1, $3, 'scorer')`, [f.id, PERSONAS['qa-admin'].id, PERSONAS['qa-scorer'].id]);
+}
+await seedOps();
+
 // ── HTTP ──
 const faults = new Map(); // fn → mode
 const counts = { rpc: 0, byFn: {} };
@@ -222,4 +303,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     return send(res, req, 500, { message: String(e?.message || e) });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live`));
+}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin`));

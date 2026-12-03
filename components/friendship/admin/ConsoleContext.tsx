@@ -32,6 +32,16 @@ interface ConsoleValue {
 
 const Ctx = React.createContext<ConsoleValue | null>(null);
 
+/** KDK LIVE COURT 와 같은 debounce(220ms) — 여러 변경 신호가 몰려도 재조회는 1회. */
+export const TICK_DEBOUNCE_MS = 220;
+/** 화면 복귀 · 포커스 · 온라인 복귀 재조회 최소 간격. */
+export const RESUME_REFRESH_GAP_MS = 2_000;
+/** 채널 오류 뒤 다시 구독할 때까지 대기(1s → 2s → 4s … 최대 30s). */
+export function resubscribeDelayMs(attempt: number): number {
+  const n = Math.max(0, Math.min(5, Math.trunc(attempt)));
+  return Math.min(30_000, 1_000 * 2 ** n);
+}
+
 export function useConsole(): ConsoleValue {
   const v = React.useContext(Ctx);
   if (!v) throw new Error('useConsole: FriendshipConsoleProvider 밖에서 사용');
@@ -97,12 +107,29 @@ export function FriendshipConsoleProvider({ slug, children, enabled = true }: { 
   }, [reload, enabled]);
 
   // 실시간: 이 행사 tick 만 구독(F1.1 행사별 키). 실패 · 끊김이면 제한 polling.
+  //   F4(KDK LIVE COURT 패턴): 신호는 220ms debounce 후 1회 재조회 · 채널 오류면 backoff 로 다시 구독(재연결되면 controller 가 전체 재조회)
+  //   · 화면 복귀(visibility) · 포커스 · 온라인 복귀 때 최신 상태 재조회(짧은 간격 중복은 건너뜀).
   const eventId = payload?.event.id ?? null;
+  const [channelEpoch, setChannelEpoch] = React.useState(0);
+  const resubAttemptRef = React.useRef(0);
+  // controller 는 행사 단위로 하나 — 다시 구독해도 polling 이 끊기지 않게(구독만 새로 만든다).
+  const [ctl, setCtl] = React.useState<ReturnType<typeof createTickSyncController> | null>(null);
   React.useEffect(() => {
     if (!eventId || !enabled) return;
+    const c = createTickSyncController({ refetch: () => reload() });
+    setCtl(c);
+    return () => { c.stop(); setCtl(null); };
+  }, [eventId, enabled, reload]);
+  React.useEffect(() => {
+    if (!eventId || !enabled || !ctl) return;
     let unsub: (() => void) | null = null;
     let cancelled = false;
-    const ctl = createTickSyncController({ refetch: () => reload() });
+    let debounce: ReturnType<typeof setTimeout> | null = null;
+    let resub: ReturnType<typeof setTimeout> | null = null;
+    const onTick = () => {
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(() => { debounce = null; ctl.onTick(); }, TICK_DEBOUNCE_MS);
+    };
     void (async () => {
       try {
         const { supabase } = await import('@/lib/supabase');
@@ -110,11 +137,18 @@ export function FriendshipConsoleProvider({ slug, children, enabled = true }: { 
         unsub = subscribeFriendshipTicks(supabase as unknown as TickRealtimeClient, {
           eventId,
           channelKey: `admin-${eventId}`,
-          onTick: () => ctl.onTick(),
+          onTick,
           onStatus: (s) => {
+            if (cancelled) return;
             ctl.onStatus(s);
             const st = ctl.getState();
             setLink(st === 'live' ? 'live' : st === 'polling' ? 'polling' : 'idle');
+            if (s === 'SUBSCRIBED') resubAttemptRef.current = 0;
+            else if ((s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') && !resub) {
+              const delay = resubscribeDelayMs(resubAttemptRef.current);
+              resubAttemptRef.current += 1;
+              resub = setTimeout(() => { if (!cancelled) setChannelEpoch((x) => x + 1); }, delay);
+            }
           },
         });
       } catch {
@@ -122,7 +156,32 @@ export function FriendshipConsoleProvider({ slug, children, enabled = true }: { 
         setLink('polling');
       }
     })();
-    return () => { cancelled = true; ctl.stop(); unsub?.(); };
+    return () => {
+      cancelled = true;
+      if (debounce) clearTimeout(debounce);
+      if (resub) clearTimeout(resub);
+      unsub?.();
+    };
+  }, [eventId, enabled, ctl, channelEpoch]);
+
+  React.useEffect(() => {
+    if (!eventId || !enabled) return;
+    let last = 0;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - last < RESUME_REFRESH_GAP_MS) return;
+      last = now;
+      void reload();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+    };
   }, [eventId, enabled, reload]);
 
   const value = React.useMemo<ConsoleValue>(() => ({

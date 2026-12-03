@@ -146,7 +146,7 @@ export default function DashboardView() {
       </div>
 
       {e.status === 'live' && (
-        <Alert tone="info">행사가 <b>진행 중</b>입니다. 경기 시작 · 결과 입력 화면(경기 운영)은 다음 단계(F4)에서 제공됩니다.</Alert>
+        <Alert tone="info" action={<Link className="fa-btn fa-btn--p fa-btn--sm" href={`${base}/operate`}>경기 운영</Link>}>행사가 <b>진행 중</b>입니다. 경기 시작 · 결과 입력은 경기 운영 화면에서 합니다.</Alert>
       )}
 
       {showChecklist && (
@@ -169,7 +169,7 @@ export default function DashboardView() {
           {e.status === 'archived' && <Alert tone="warn">보존된 행사입니다. 기록을 바꿀 수 없습니다(보존 해제는 전체 관리자 · 결과 확정 화면).</Alert>}
           {options.length === 0 && e.status !== 'archived' && (
             <p className="fa-muted">
-              {e.status === 'live' ? '종료는 결과 확정 화면(F4)에서 합니다. 진행 · 완료 경기가 있으면 대진 단계로 되돌릴 수 없습니다.'
+              {e.status === 'live' ? '종료는 결과 확정 화면(경기 운영 → 결과 확정 · 운영 종료)에서 합니다. 진행 · 완료 경기가 있으면 대진 단계로 되돌릴 수 없습니다.'
                 : e.status === 'finished' ? '종료된 행사입니다. 보존(전체 관리자) · 종료 취소는 결과 확정 화면에서 합니다.'
                 : '지금 바꿀 수 있는 단계가 없습니다.'}
             </p>
@@ -199,7 +199,8 @@ export default function DashboardView() {
         {tile('선수 관리', `활성 ${c.players.active}명`, `${base}/players`, manageLock)}
         {tile('대진표 등록', c.matches.total ? `${c.matches.total - c.matches.cancelled}경기 등록됨` : '대진 미등록', `${base}/draw`, manageLock)}
         {tile('운영진', staffCount === undefined || staffCount === null ? '행사 관리자 · 경기 입력 담당' : `${staffCount}명 지정`, `${base}/staff`, manageLock)}
-        {tile('경기 운영', '', null, '준비 중(F4) · 진행 중 단계에서 사용')}
+        {tile('경기 운영', e.status === 'live' ? `진행 ${c.matches.playing} · 대기 ${c.matches.waiting}` : '코트 · 대기열 · 결과 입력(진행 중 단계)', `${base}/operate`, null)}
+        {canManage && (e.status === 'live' || e.status === 'finished' || e.status === 'archived') && tile('결과 확정 · 운영 종료', e.status === 'live' ? '미완료 경기 확인 후 종료' : '종료 취소 · 보존', `${base}/close`, null)}
         {tile('전광판 설정', '', null, '준비 중(F6)')}
       </section>
       {role === 'scorer' && (

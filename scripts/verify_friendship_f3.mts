@@ -368,7 +368,10 @@ S('J. 최근 행사 · 확정 정보 · 쓰기 경로');
   check('화면 코드에 테이블 직접 조회 · 쓰기 없음', all.every(([, s]) => !DIRECT.test(s)), all.filter(([, s]) => DIRECT.test(s)).map(([f]) => f));
   check('화면 코드에 직접 rpc 호출 없음(서비스 경유)', all.every(([, s]) => !/\.rpc\(/.test(s)));
   // 자동 재전송 = 타이머로 쓰기 함수를 다시 부르는 코드. 주석의 '재시도하지 않는다'는 제외.
-  check('화면 코드에 타이머 재전송 없음', all.every(([, s]) => !/setTimeout\([^)]*(?:upsert|replace|update|create|setFriendship|save)/i.test(s) && !/setInterval\(/.test(s)));
+  //   F4: 경과 시간 표시용 시계(setInterval(() => setNow(Date.now()), …))만 허용 — 그 밖의 setInterval 은 금지.
+  const CLOCK_ONLY = /setInterval\(\s*\(\)\s*=>\s*setNow\(Date\.now\(\)\)\s*,/g;
+  check('화면 코드에 타이머 재전송 없음', all.every(([, s]) => !/setTimeout\([^)]*(?:upsert|replace|update|create|setFriendship|save|startFriendship|completeFriendship|returnFriendship|amendFriendship)/i.test(s)
+    && !/setInterval\(/.test(s.replace(CLOCK_ONLY, ''))), all.filter(([, s]) => /setInterval\(/.test(s.replace(CLOCK_ONLY, ''))).map(([f]) => f));
   check('KDK · OPEN 코드 import 없음(회원 게이트 · 탈회 판정 순수 함수만)', all.every(([, s]) => !/@\/lib\/tournaments|@\/components\/kdk|@\/lib\/kdk\/(?!manualMemberGate)/.test(s)));
 }
 

@@ -2,7 +2,7 @@
 
 // FRIENDSHIP 운영 콘솔 Shell — D4 FaHeader(네이비 · OPERATION CENTER · 화면 제목 · 권한 배지) + FaNav(운영 하단 메뉴).
 //   행사 콘솔(/admin/friendship/[slug]/**)은 Admin Sidebar 없이 이 Shell 만 쓴다(app/admin/layout.tsx 분기).
-//   경기 운영(F4) · 전광판 설정(F6)은 아직 없다 → 메뉴에 '준비 중'으로 잠가 둔다(쓸 수 있는 것처럼 보이지 않게).
+//   경기 운영(F4)은 /operate · /close. 전광판 설정(F6)은 아직 없다 → 메뉴에 '준비 중'으로 잠가 둔다(쓸 수 있는 것처럼 보이지 않게).
 
 import React from 'react';
 import Link from 'next/link';
@@ -21,7 +21,7 @@ const NAV: Array<{ key: string; label: string; path: string; soon?: string; d: R
   { key: 'home', label: '홈', path: '', d: <><path d="M3 11l9-7 9 7" /><path d="M5.5 9.5V20h13V9.5" /></> },
   { key: 'players', label: '선수', path: '/players', d: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5c2.4.3 4 1.9 4.5 4.5" /></> },
   { key: 'draw', label: '대진', path: '/draw', d: <><rect x="3" y="4" width="18" height="16" /><path d="M3 9h18M3 14.5h18M9 4v16" /></> },
-  { key: 'operate', label: '경기 운영', path: '/operate', soon: 'F4', d: <><circle cx="12" cy="12" r="2.6" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></> },
+  { key: 'operate', label: '경기 운영', path: '/operate', d: <><circle cx="12" cy="12" r="2.6" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></> },
   { key: 'display', label: '전광판', path: '', soon: 'F6', d: <><rect x="2.5" y="4" width="19" height="13" rx="1" /><path d="M8 21h8M12 17v4" /></> },
 ];
 
@@ -36,7 +36,7 @@ export function FaNav({ slug }: { slug: string }) {
           return <span key={n.key} aria-disabled="true" title="전광판 설정은 F6 에서 제공합니다">{icon}{n.label}<em className="fa-nav-soon">{n.soon}</em></span>;
         }
         const href = base + n.path;
-        const active = n.path === '' ? pathname === base || pathname === `${base}/` || pathname.startsWith(`${base}/settings`) || pathname.startsWith(`${base}/staff`) : pathname.startsWith(href);
+        const active = n.path === '' ? pathname === base || pathname === `${base}/` || pathname.startsWith(`${base}/settings`) || pathname.startsWith(`${base}/staff`) : pathname.startsWith(href) || (n.key === 'operate' && pathname.startsWith(`${base}/close`));
         return (
           <Link key={n.key} href={href} aria-current={active ? 'page' : undefined}>
             {icon}{n.label}{n.soon && <em className="fa-nav-soon">{n.soon}</em>}
@@ -117,7 +117,7 @@ export function ConsolePage({ title, children, requireManage, wide, back }: {
   } else if (requireManage && role && !canManageConsole(role)) {
     body = (
       <Alert tone="info">
-        이 화면은 <b>행사 관리자 이상</b>만 사용할 수 있습니다. 경기 입력 담당은 <b>경기 시작 · 대기 복귀 · 결과 입력</b>만 할 수 있습니다(경기 운영 화면 · F4).
+        이 화면은 <b>행사 관리자 이상</b>만 사용할 수 있습니다. 경기 입력 담당은 <b>경기 시작 · 대기 복귀 · 결과 입력</b>만 할 수 있습니다(경기 운영 화면).
       </Alert>
     );
   } else {
