@@ -22,6 +22,7 @@ import {
     Menu,
     Sparkles,
     UserPlus,
+    Handshake,
 } from 'lucide-react';
 
 export interface AdminNavItem {
@@ -53,6 +54,8 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
             // 주최 대회 접수 운영(/tournaments 공개 Hub 의 관리 화면).
             //   ⚠ '대회 캘린더'(회원 출전 대회)와 다른 기능이다. OPERATOR 에게는 노출하지 않는다.
             { id: 'hosted-tournaments', label: '대회 접수', href: '/admin/tournaments', icon: Trophy },
+            // 클럽 교류전(FRIENDSHIP MATCH) 운영 — 행사 목록 · 생성(CEO/ADMIN). 행사별 운영진은 행사 주소로 바로 들어간다.
+            { id: 'friendship', label: '교류전', href: '/admin/friendship', icon: Handshake },
         ],
     },
     {

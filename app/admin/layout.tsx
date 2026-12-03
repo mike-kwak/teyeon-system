@@ -16,6 +16,7 @@ import AdminBottomNav from '@/components/admin/AdminBottomNav';
 import { getVisibleAdminNavSections } from '@/components/admin/AdminNavConfig';
 import { shouldShowAdminBottomNav } from '@/lib/admin/adminBottomNavPolicy';
 import { GuestPendingProvider, GuestNavBadge } from '@/context/GuestPendingContext';
+import { isFriendshipEventConsolePath } from '@/lib/friendship/consolePath';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const { user, role, isLoading, signOut, canManageRanking, canManageRankingResolved } = useAuth();
@@ -43,6 +44,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     // 모바일 BottomNav — 대회 당일 관제(Control Center)에서만 숨긴다(정확한 경로 일치 · lib/admin/adminBottomNavPolicy).
     //   숨긴 화면은 바 높이만큼 비워 둔 하단 여백(96px)도 필요 없다 → safe-area + 기본 간격만 남긴다.
     const showBottomNav = shouldShowAdminBottomNav(pathname);
+
+    // 교류전 행사 운영 콘솔(/admin/friendship/<slug>/**) — 자체 운영 Shell(교류전 전용 헤더 · 하단 메뉴)을 쓴다.
+    //   Admin Sidebar/Header 를 씌우지 않는다(행사별 운영진은 다른 관리자 메뉴 권한이 없다).
+    //   로그인 확인은 위 redirect effect 가 그대로 담당하고, 행사 권한은 서버 RPC 가 판정한다(lib/friendship/consolePath).
+    if (isFriendshipEventConsolePath(pathname)) return <>{children}</>;
 
     if (isLoading || waitingRankingCheck) {
         return (
