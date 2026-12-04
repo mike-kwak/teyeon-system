@@ -178,7 +178,7 @@ function OperateBoardView({ payload, slug }: { payload: AdminEventPayload; slug:
           {board.cancelled.map((m) => (
             <div key={m.id} className="op-q">
               <div className="fa-between"><span className="op-meta">{matchLabel(m)} <GroupChip g={m.group_label} /></span>
-                {caps.cancel && <button type="button" className="fa-btn fa-btn--s fa-btn--sm" disabled={w.busy} onClick={() => setDialog({ kind: 'restore', base: m })}>복원</button>}
+                {caps.restore && <button type="button" className="fa-btn fa-btn--s fa-btn--sm" disabled={w.busy} onClick={() => setDialog({ kind: 'restore', base: m })}>복원</button>}
               </div>
               <MatchTeams m={m} idx={idx} size={14} />
             </div>
@@ -341,7 +341,7 @@ function StartSheet({ m, payload, idx, pick, setPick, busy, onStart, onClose }: 
 function RestoreConfirm({ m, payload, idx, busy, onConfirm, onCancel }: {
   m: AdminMatchRow; payload: AdminEventPayload; idx: PlayerIndex; busy: boolean; onConfirm: () => void; onCancel: () => void;
 }) {
-  // 서버 복원(set_match_cancelled)은 라운드 중복을 검사하지 않는다(F1.2 후보) → 화면에서 미리 알린다.
+  // 서버(F1.2)가 복원 시 비활성 · 그룹 · 같은 라운드 중복을 거부한다. 화면은 같은 규칙으로 미리 알린다(F1.1 서버면 이 경고가 유일한 안내).
   const warn = checkWaitingDraft(payload, { ...draftFromMatch(m), matchId: null, seq: null })
     .issues.filter((i) => i.code !== 'seq_invalid');
   return (

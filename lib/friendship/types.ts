@@ -316,6 +316,24 @@ export interface FriendshipStaffEntry {
   granted_at: IsoDateTime;
 }
 export interface ListStaffOk { staff: FriendshipStaffEntry[] }
+/** F1.2 friendship_list_admin_events 한 행 — 목록에 필요한 최소 정보(선수 · 운영진 · 이메일 · 메모 없음). */
+export interface AdminEventListItem {
+  event_id: Uuid;
+  slug: string;
+  title: string;
+  status: FriendshipEventStatus;
+  event_date: IsoDate | null;
+  starts_at: IsoDateTime | null;
+  venue: string | null;
+  ops_mode: FriendshipOpsMode;
+  /** 'admin' = 행사 관리 가능(CEO/ADMIN 포함) · 'scorer' = 경기 진행만. */
+  my_role: FriendshipStaffRole;
+  /** 이 행사에서 받은 운영진 역할(CEO/ADMIN 이 따로 부여받지 않았으면 null). */
+  staff_role: FriendshipStaffRole | null;
+  updated_at: IsoDateTime;
+}
+/** F1.2 friendship_list_admin_events 성공(최대 200건 · 행사 날짜 최신순). */
+export interface ListAdminEventsOk { is_full_admin: boolean; events: AdminEventListItem[] }
 export type EmptyOk = Record<string, never>;
 
 // ─── 쓰기 RPC 입력 ────────────────────────────────────────────────────────────

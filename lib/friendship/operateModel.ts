@@ -7,8 +7,10 @@
 //     friendship_complete_match  scorer 이상 · live · playing → complete(점수 검사)
 //     friendship_amend_score     admin 이상 · draw/live/finished · complete 만 · 사유 필수
 //     friendship_set_match_cancelled admin 이상 · draw/live/finished · 취소 = waiting 만 · 복원 = cancelled 만(→ waiting)
+//                                F1.2: 복원은 draw/live 만 + 비활성 · 그룹 · 같은 라운드 중복을 서버가 거부
 //     friendship_save_waiting_match  admin 이상 · draft~live · 대기 경기 추가/수정(진행 · 완료 · 취소 경기 불가)
 //     update_event(status)       admin 이상 · live→finished: 대기 · 진행 0 · finished→live: (F1 트리거) 대기 ≥1 + 규칙 + 활성 코트
+//                                F1.2: finished→live 는 대기 0 이어도 허용(규칙 · 활성 코트는 그대로) — 서버 계약 판별 후 적용
 //                                · archived 진입/해제: CEO/ADMIN
 //   ⚠ 여기의 판정은 '버튼을 보여 줄지 · 이유를 미리 알려 줄지'만 정한다. 최종 판정은 항상 서버다(서버 거부 문구를 그대로 보여 준다).
 //   ⚠ 코트 번호는 서버의 실제 court_no 그대로 쓴다(배열 순서로 번호를 만들지 않는다).
@@ -29,8 +31,10 @@ export interface OperateCaps {
   play: boolean;
   /** 완료 결과 정정(admin 이상 · draw/live/finished). */
   amend: boolean;
-  /** 대기 경기 취소 · 취소 경기 복원(admin 이상 · draw/live/finished). */
+  /** 대기 경기 취소(admin 이상 · draw/live/finished). */
   cancel: boolean;
+  /** 취소 경기 복원(admin 이상 · draw/live — F1.2 서버 규칙. F1.1 서버의 종료 행사 복원은 종료 화면이 따로 다룬다). */
+  restore: boolean;
   /** 대기 경기 추가 · 수정(admin 이상 · draft~live). */
   editWaiting: boolean;
   /** 운영 종료(live → finished, admin 이상). 대기 · 진행 0 은 따로 판정. */
@@ -63,6 +67,7 @@ export function operateCaps(p: Pick<AdminEventPayload, 'event' | 'my_role' | 'is
     play: statusAllows(s, 'play'),
     amend: isManager && statusAllows(s, 'amend'),
     cancel: isManager && statusAllows(s, 'amend'),
+    restore: isManager && (s === 'draw' || s === 'live'),
     editWaiting: isManager && statusAllows(s, 'setup'),
     finish: isManager && s === 'live',
     reopen: isManager && s === 'finished',
@@ -424,7 +429,10 @@ export interface CloseState {
   open: AdminMatchRow[];
 }
 
-export function closeState(p: AdminEventPayload): CloseState {
+/**
+ * opts.reopenWithoutWaiting — 서버가 F1.2(종료 취소에 대기 경기 불필요)일 때 true. 모르면 false(F1.1 규칙으로 보수적 판정).
+ */
+export function closeState(p: AdminEventPayload, opts: { reopenWithoutWaiting?: boolean } = {}): CloseState {
   const st = p.event.status;
   const waiting = p.matches.filter((m) => m.status === 'waiting');
   const playing = p.matches.filter((m) => m.status === 'playing');
@@ -434,7 +442,7 @@ export function closeState(p: AdminEventPayload): CloseState {
   if (st === 'finished') {
     if (!p.courts.some((k) => k.active)) reopenBlock = '활성 코트가 없어 진행으로 되돌릴 수 없습니다.';
     else if (p.event.win_score === null || p.event.tie_policy === null) reopenBlock = '승리 점수 · 동점 처리가 정해지지 않았습니다.';
-    else if (!waiting.length) {
+    else if (!waiting.length && !opts.reopenWithoutWaiting) {
       reopenBlock = cancelled.length
         ? '진행으로 되돌리려면 대기 경기가 1개 이상 있어야 합니다. 아래 취소 경기를 먼저 복원해 주세요.'
         : '진행으로 되돌리려면 대기 경기가 1개 이상 있어야 하는데, 종료 상태에서는 새 경기를 추가할 수 없습니다(서버 계약 · F1.2 후보). 결과 수정은 정정으로 할 수 있습니다.';

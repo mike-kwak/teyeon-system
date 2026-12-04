@@ -9,14 +9,14 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { X, ArrowLeft, ExternalLink } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { canAccessAdminRoute } from '@/lib/admin/adminAccess';
+import { canAccessAdminRoute, isFullAdminRole } from '@/lib/admin/adminAccess';
 import AdminSidebar, { ADMIN_SIDEBAR_WIDTH } from '@/components/admin/AdminSidebar';
 import AdminHeader from '@/components/admin/AdminHeader';
 import AdminBottomNav from '@/components/admin/AdminBottomNav';
 import { getVisibleAdminNavSections } from '@/components/admin/AdminNavConfig';
 import { shouldShowAdminBottomNav } from '@/lib/admin/adminBottomNavPolicy';
 import { GuestPendingProvider, GuestNavBadge } from '@/context/GuestPendingContext';
-import { isFriendshipEventConsolePath } from '@/lib/friendship/consolePath';
+import { isFriendshipEventConsolePath, isFriendshipEventListPath } from '@/lib/friendship/consolePath';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const { user, role, isLoading, signOut, canManageRanking, canManageRankingResolved } = useAuth();
@@ -49,6 +49,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     //   Admin Sidebar/Header 를 씌우지 않는다(행사별 운영진은 다른 관리자 메뉴 권한이 없다).
     //   로그인 확인은 위 redirect effect 가 그대로 담당하고, 행사 권한은 서버 RPC 가 판정한다(lib/friendship/consolePath).
     if (isFriendshipEventConsolePath(pathname)) return <>{children}</>;
+    // F1.2: 교류전 행사 목록 — 전체 관리자는 기존 Admin shell 안, 행사 운영진은 교류전 화면만(다른 관리자 메뉴를 보이지 않음).
+    if (isFriendshipEventListPath(pathname) && !isLoading && !!user && !isFullAdminRole(role)) return <>{children}</>;
 
     if (isLoading || waitingRankingCheck) {
         return (

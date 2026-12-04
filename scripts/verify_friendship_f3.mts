@@ -88,7 +88,8 @@ S('A. 접근 경로');
   for (const r of ROLES) check(`행사 콘솔 진입 허용(로그인 확인은 호출부) · role=${r || '없음'}`, AA.canAccessAdminRoute('/admin/friendship/fm-2026/players', r) === true);
   const full = (r: string) => r === 'CEO' || r === 'ADMIN';
   for (const r of ROLES) {
-    check(`/admin/friendship 목록 = CEO/ADMIN 만 · ${r || '없음'}`, AA.canAccessAdminRoute('/admin/friendship', r) === full(r));
+    // F1.2 정책 변경: 목록 경로는 로그인 사용자 '진입'만 허용(행사 운영진). 목록 데이터는 서버 RPC 가 권한별로 준다.
+    check(`/admin/friendship 목록 = 진입 허용(F1.2 · 데이터는 RPC 권한) · ${r || '없음'}`, AA.canAccessAdminRoute('/admin/friendship', r) === true && AA.canAccessAdminRoute('/admin/friendship/', r) === true);
     check(`/admin/friendship/new 생성 = CEO/ADMIN 만 · ${r || '없음'}`, AA.canAccessAdminRoute('/admin/friendship/new', r) === full(r));
   }
   // 기존 /admin 정책 무회귀

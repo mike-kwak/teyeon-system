@@ -2,15 +2,11 @@
 
 import { ConsolePage } from '@/components/friendship/admin/FaShell';
 import DashboardView from '@/components/friendship/admin/DashboardView';
-import { useAuth } from '@/context/AuthContext';
-import { isFullAdminRole } from '@/lib/admin/adminAccess';
 
 export default function FriendshipDashboardPage() {
-  const { role } = useAuth();
-  // 전체 관리자는 행사 목록으로, 행사 운영진은 일반 앱으로 돌아간다(행사 목록은 CEO/ADMIN 전용 경로).
-  const back = isFullAdminRole(role) ? { href: '/admin/friendship', label: '교류전 행사 목록' } : { href: '/', label: '일반 앱으로' };
+  // F1.2: 행사 목록(/admin/friendship)은 행사 운영진도 열 수 있다(서버가 자기 행사만 준다 · F1.1 서버면 주소로 열기).
   return (
-    <ConsolePage title="교류전 운영 홈" back={back}>
+    <ConsolePage title="교류전 운영 홈" back={{ href: '/admin/friendship', label: '교류전 행사 목록' }}>
       <DashboardView />
     </ConsolePage>
   );

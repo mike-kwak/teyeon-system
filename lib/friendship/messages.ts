@@ -131,7 +131,22 @@ export function errorFromRejection(body: Record<string, unknown>): FriendshipErr
     message = `시작 시각 날짜(${body.starts_at_seoul_date})가 행사 날짜(${body.event_date})와 다릅니다.`;
   }
   if (reason === 'player_round_conflict' && typeof body.round === 'number' && typeof body.seq === 'number') {
-    message = `${body.round}라운드 ${body.seq}번 경기에 이미 나오는 선수가 포함되어 있습니다.`;
+    // F1.2: 전체 대진 교체는 seq2(같은 라운드에 같은 선수가 또 나온 경기)도 준다.
+    message = typeof body.seq2 === 'number'
+      ? `${body.round}라운드 ${body.seq}번 · ${body.seq2}번 경기에 같은 선수가 있습니다. 대진표를 고친 뒤 다시 등록해 주세요(기존 대진은 그대로입니다).`
+      : `${body.round}라운드 ${body.seq}번 경기에 이미 나오는 선수가 포함되어 있습니다.`;
+  }
+  // F1.2: 종료된 행사에서 취소 경기를 바로 복원할 수 없다(종료 취소 → 진행 → 복원).
+  if (reason === 'event_status_not_allowed' && body.op === 'restore') {
+    message = body.status === 'finished'
+      ? '종료된 행사에서는 취소 경기를 바로 복원할 수 없습니다. 먼저 ‘종료 취소 · 다시 진행’ 후 복원해 주세요.'
+      : '현재 행사 상태에서는 취소 경기를 복원할 수 없습니다.';
+  }
+  if (reason === 'invalid_match' && typeof body.row === 'number' && !extractServerGuardMessage(body.detail)) {
+    message = `${body.row}번째 경기에 규칙 위반이 있습니다.`;
+  }
+  if (reason === 'invalid_match' && typeof body.row === 'number' && extractServerGuardMessage(body.detail)) {
+    message = `${body.row}번째 경기: ${extractServerGuardMessage(body.detail)}`;
   }
   if (reason === 'duplicate_seq' && typeof body.seq === 'number') message = `경기 번호 ${body.seq} 은(는) 이미 있습니다.`;
 

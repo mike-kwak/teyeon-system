@@ -46,6 +46,9 @@ await db.exec(`
 try { await db.exec('create publication supabase_realtime;'); } catch { /* PGlite 빌드에 따라 없음 */ }
 await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_platform.sql'), 'utf8'));
 await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_1_safety.sql'), 'utf8'));
+// FX_SQL=f12 → F1.2 까지 적용(운영 SQL 적용 후 상태). 없으면 F1.1(운영 현재 상태 · 목록 RPC 없음).
+const SQL_LEVEL = process.env.FX_SQL === 'f12' ? 'f12' : 'f11';
+if (SQL_LEVEL === 'f12') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_2_safety.sql'), 'utf8'));
 for (const p of Object.values(PERSONAS)) await db.query('insert into public.profiles values ($1, $2, $3, null)', [p.id, p.role, p.nickname]);
 
 // ── 가상 회원(QA 전용 이름) ──
@@ -296,6 +299,8 @@ http.createServer(async (req, res) => {
         setTimeout(() => req.socket.destroy(), 50);
         return undefined;
       }
+      // 함수가 없음(운영 SQL 미적용 재현) → 실제 PostgREST 와 같은 404 PGRST202
+      if (!r.ok && r.error.code === '42883') return send(res, req, 404, { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache`, details: null, hint: null });
       if (!r.ok) return send(res, req, r.error.code === '42501' ? 403 : 400, r.error);
       return send(res, req, 200, r.value);
     }
@@ -303,4 +308,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     return send(res, req, 500, { message: String(e?.message || e) });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin`));
+}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin · SQL=${SQL_LEVEL}`));

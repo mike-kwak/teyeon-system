@@ -5,10 +5,10 @@
 //   SETTINGS_VIEW   : + OPERATOR / FINANCE_MANAGER → /admin/settings 읽기 전용 + /admin/guide-recording 사용
 //   SETTINGS_EDIT   : CEO / ADMIN 만          → 설정 변경
 //   그 밖의 /admin/** : FULL_ADMIN 만(기존 정책 유지)
-//   예외: /admin/friendship/<slug>/** = 로그인 사용자 진입 허용(교류전 행사 운영진 · 권한은 서버 RPC 가 판정)
+//   예외: /admin/friendship/<slug>/** · /admin/friendship(목록) = 로그인 사용자 진입 허용(교류전 행사 운영진 · 권한 · 데이터는 서버 RPC 가 판정)
 
 import type { UserRole } from '@/context/AuthContext';
-import { isFriendshipEventConsolePath } from '@/lib/friendship/consolePath';
+import { isFriendshipEventConsolePath, isFriendshipEventListPath } from '@/lib/friendship/consolePath';
 
 export const FULL_ADMIN_ROLES: UserRole[] = ['CEO', 'ADMIN'];
 export const OPERATOR_ROLES: UserRole[] = ['OPERATOR']; // 추후 운영진 보안 Role 확장은 이 배열만 수정
@@ -72,7 +72,9 @@ export function canAccessAdminRoute(
     if (p === '/admin/ranking' || p.startsWith('/admin/ranking/')) return canAccessRankingAdmin(role, opts?.isRankingManager);
     // 교류전 행사 운영 콘솔(/admin/friendship/<slug>/**) — 행사별 운영진(일반 회원 계정)도 '진입'만 허용(로그인 확인은 호출부).
     //   권한 판정은 서버 RPC(get_admin_friendship_event · 쓰기 RPC 의 행사 단위 검사)가 한다. 데이터는 RPC 로만 온다.
-    //   /admin/friendship(목록) · /admin/friendship/new(생성)는 아래 기본 정책(FULL_ADMIN 만) 그대로. 판정: lib/friendship/consolePath.
+    //   /admin/friendship/new(생성)는 아래 기본 정책(FULL_ADMIN 만) 그대로. 판정: lib/friendship/consolePath.
     if (isFriendshipEventConsolePath(p)) return true;
+    // F1.2: 교류전 행사 목록(/admin/friendship 정확히) — 행사 운영진도 진입. 목록은 서버 RPC 가 권한별로만 준다(운영진 아니면 forbidden).
+    if (isFriendshipEventListPath(p)) return true;
     return isFullAdminRole(role);
 }

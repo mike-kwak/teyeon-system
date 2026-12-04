@@ -7,13 +7,14 @@
 //     finished → live      행사 admin 이상 · (F1 트리거) 대기 경기 ≥1 · 규칙 설정 · 활성 코트
 //     finished → archived  CEO/ADMIN 만 · archived → finished 도 CEO/ADMIN 만
 //   ⚠ 종료 뒤에도 정정은 행사 관리자가 할 수 있다(amend: draw · live · finished). archived 는 정정 불가.
-//   ⚠ finished 상태에서는 대기 경기를 새로 추가할 수 없다(save_waiting_match = draft~live). 종료 취소에 필요한 대기 경기는
-//     '취소 경기 복원'으로만 만들 수 있다 → 취소 경기가 없으면 종료 취소 불가(F1.2 후보로 보고). 화면이 우회하지 않는다.
+//   F1.2(서버 적용 시): 종료 취소는 대기 경기 0 이어도 허용 · 종료 행사에서 직접 복원은 금지 → '종료 취소 → 진행 → 추가 · 복원'.
+//   F1.1(서버 미적용 · 목록 RPC 없음으로 판별): 기존 흐름 유지 — 종료 취소에 대기 경기 1개 이상 필요 → 취소 경기 복원 후 종료 취소.
+//   서버 계약 판별(detectFriendshipServerContract)이 끝나기 전 · 알 수 없으면 F1.1 규칙으로 보수적으로 동작한다. 화면이 우회하지 않는다.
 
 import React from 'react';
 import Link from 'next/link';
 import type { AdminEventPayload, FriendshipEventStatus } from '@/lib/friendship/types';
-import { updateFriendshipEvent, setFriendshipMatchCancelled } from '@/lib/friendship/adminService';
+import { detectFriendshipServerContract, setFriendshipMatchCancelled, updateFriendshipEvent, type FriendshipServerContract } from '@/lib/friendship/adminService';
 import { closeState, matchDrift, operateCaps } from '@/lib/friendship/operateModel';
 import { FRIENDSHIP_STATUS_LABEL } from '@/lib/friendship/eventRules';
 import { useConsole, useConsoleWrite } from './ConsoleContext';
@@ -32,7 +33,15 @@ export default function CloseView() {
 function CloseBody({ payload, slug }: { payload: AdminEventPayload; slug: string }) {
   const e = payload.event;
   const caps = operateCaps(payload);
-  const cs = closeState(payload);
+  // 서버 계약(F1.2 적용 여부) — 종료 취소 조건 · 종료 행사 복원 허용 여부가 달라진다.
+  const [contract, setContract] = React.useState<FriendshipServerContract>('unknown');
+  React.useEffect(() => {
+    let alive = true;
+    void detectFriendshipServerContract().then((c) => { if (alive) setContract(c); });
+    return () => { alive = false; };
+  }, []);
+  const f12 = contract === 'f12';
+  const cs = closeState(payload, { reopenWithoutWaiting: f12 });
   const idx = React.useMemo(() => playerIndex(payload), [payload]);
   const w = useConsoleWrite();
   const [ask, setAsk] = React.useState<Ask>(null);
@@ -46,7 +55,9 @@ function CloseBody({ payload, slug }: { payload: AdminEventPayload; slug: string
 
   const transition = async (to: FriendshipEventStatus) => {
     await w.run(() => updateFriendshipEvent({ eventId: e.id, patch: { status: to }, expectedVersion: askVersion ?? e.version }), {
-      success: `행사 상태를 ‘${FRIENDSHIP_STATUS_LABEL[to]}’(으)로 바꿨습니다. 서버에서 다시 읽어 확인했습니다.`,
+      success: to === 'live' && e.status === 'finished'
+        ? `행사 상태를 ‘${FRIENDSHIP_STATUS_LABEL[to]}’(으)로 바꿨습니다. 운영을 다시 진행합니다 — 경기 운영에서 대기 경기를 추가하거나 취소 경기를 복원해 주세요(완료 경기 · 점수는 그대로).`
+        : `행사 상태를 ‘${FRIENDSHIP_STATUS_LABEL[to]}’(으)로 바꿨습니다. 서버에서 다시 읽어 확인했습니다.`,
     });
     setAsk(null);
   };
@@ -129,7 +140,8 @@ function CloseBody({ payload, slug }: { payload: AdminEventPayload; slug: string
             <Alert tone="info">운영이 종료되었습니다. 결과 정정은 행사 관리자가 계속 할 수 있습니다(경기 운영 → 최근 완료 → 정정 · 사유 필수).</Alert>
             <button type="button" className="fa-btn fa-btn--s fa-btn--block" disabled={!caps.reopen || !cs.canReopen || w.busy} onClick={() => open({ to: 'live' })}>종료 취소 · 다시 진행</button>
             {cs.reopenBlock && <p className="fa-hint" style={{ margin: 0 }}>{cs.reopenBlock}</p>}
-            {cancelledList.length > 0 && !cs.canReopen && caps.cancel && (
+            {f12 && <p className="fa-hint" style={{ margin: 0 }}>대기 경기가 없어도 종료를 취소할 수 있습니다. 진행으로 돌아간 뒤 경기 운영에서 대기 경기 추가 · 취소 경기 복원을 합니다(종료 상태에서 바로 복원은 서버가 막습니다).</p>}
+            {!f12 && cancelledList.length > 0 && !cs.canReopen && caps.cancel && (
               <div>
                 {cancelledList.map((m) => (
                   <div key={m.id} className="op-mini">

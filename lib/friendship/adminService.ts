@@ -17,6 +17,11 @@
 //                                   p_expected_version, p_note)                       admin · 대기 경기 1건 추가/수정
 //     update_event patch 에 starts_at 추가 · 상태 전환은 한 단계씩(eventRules) · finished 는 대기/진행 0 · archived 는 CEO/ADMIN
 //
+//   F1.2
+//     friendship_list_admin_events()                                                  CEO/ADMIN 전체 · 운영진은 자기 행사 · 그 밖 forbidden
+//     replace_draw · set_match_cancelled(복원) 가 같은 라운드 선수 중복 · 종료 행사 복원을 서버에서 거부 · finished → live 는 대기 0 이어도 허용
+//     ⚠ 운영 SQL 이 아직 F1.1 이면 목록 RPC 가 없다(PGRST202) → isMissingRpcError 로 구분해 기존 '주소로 열기'로 대체한다.
+//
 //   ⚠ 미확정 정책(승리 점수 · 동점 · 클럽 스코어 산식)은 화면이 보낸 값만 전달한다. 이 모듈은 기본값을 넣지 않는다.
 
 import type {
@@ -26,8 +31,10 @@ import type {
   CreateEventOk,
   DrawMatchInput,
   EmptyOk,
+  FriendshipError,
   FriendshipEventPatch,
   FriendshipResult,
+  ListAdminEventsOk,
   FriendshipRpcClient,
   FriendshipStaffRole,
   ListStaffOk,
@@ -238,4 +245,49 @@ export async function saveFriendshipWaitingMatch(
     p_expected_version: editing ? input.expectedVersion : null,
     p_note: input.note ?? null,
   });
+}
+
+// ─── F1.2 ───────────────────────────────────────────────────────────────────
+const ROLE_OK = (v: unknown) => v === 'admin' || v === 'scorer';
+const isAdminEventList = (v: unknown): v is ListAdminEventsOk =>
+  isObj(v) && typeof v.is_full_admin === 'boolean' && isArr(v.events)
+  && v.events.every((e) => isObj(e) && typeof e.event_id === 'string' && typeof e.slug === 'string' && typeof e.title === 'string'
+    && typeof e.status === 'string' && ROLE_OK(e.my_role) && (e.staff_role === null || ROLE_OK(e.staff_role)));
+
+/**
+ * 서버에 RPC 가 없음(운영 SQL 미적용 · PostgREST 'function not found').
+ *   PGRST202(스키마 캐시에 없음) · 42883(undefined_function) · 메시지 'Could not find the function'.
+ */
+export function isMissingRpcError(e: FriendshipError | null | undefined): boolean {
+  if (!e) return false;
+  const raw = String((e.extra as { raw?: unknown } | undefined)?.raw ?? '');
+  const code = String((e.extra as { code?: unknown } | undefined)?.code ?? '');
+  return e.reason === 'PGRST202' || code === 'PGRST202' || e.reason === '42883' || code === '42883' || /could not find the function/i.test(raw);
+}
+
+/**
+ * 권한별 행사 목록(F1.2). 읽기 · 자동 재시도 무관(읽기).
+ *   ok        → { is_full_admin, events }
+ *   forbidden → 운영진으로 지정된 행사가 없는 회원
+ *   isMissingRpcError(error) → 서버 F1.2 미적용(화면은 '행사 주소로 열기'로 대체)
+ */
+export async function listFriendshipAdminEvents(client?: FriendshipRpcClient): Promise<FriendshipResult<ListAdminEventsOk>> {
+  const r = await callReadOkRpc<ListAdminEventsOk>(client as ClientSource, 'friendship_list_admin_events', {});
+  if (r.ok && !isAdminEventList(r.data)) return { ok: false, error: invalidResponseError('friendship_list_admin_events') };
+  return r;
+}
+
+export type FriendshipServerContract = 'f12' | 'f11' | 'unknown';
+
+/**
+ * 서버 SQL 계약 판별(F1.2 적용 여부) — 목록 RPC 존재로 판단한다(응답이 ok 이든 forbidden 이든 함수가 있으면 F1.2).
+ *   운영 SQL 적용과 프런트 배포 사이 버전 차이에서 화면이 옛 규칙(F1.1)으로 안전하게 동작하게 하는 용도.
+ *   network 등으로 알 수 없으면 'unknown'(화면은 F1.1 규칙으로 보수적으로 동작).
+ */
+export async function detectFriendshipServerContract(client?: FriendshipRpcClient): Promise<FriendshipServerContract> {
+  const r = await callReadOkRpc<ListAdminEventsOk>(client as ClientSource, 'friendship_list_admin_events', {});
+  if (r.ok) return 'f12';
+  if (isMissingRpcError(r.error)) return 'f11';
+  if (r.error.kind === 'forbidden' || r.error.kind === 'rejected') return 'f12';
+  return 'unknown';
 }

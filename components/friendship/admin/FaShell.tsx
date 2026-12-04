@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { FA_CSS } from './faStyles';
-import { useConsole, type WriteNotice } from './ConsoleContext';
+import { useConsole, useConsoleOptional, type WriteNotice } from './ConsoleContext';
 import { Alert, Empty, IcBack, IcRefresh, Skeleton } from './ui';
 import { CONSOLE_ROLE_LABEL, canManageConsole } from '@/lib/friendship/adminConsole';
 
@@ -48,7 +48,8 @@ export function FaNav({ slug }: { slug: string }) {
 }
 
 export function FaHeader({ title, backHref, backLabel = '뒤로 가기' }: { title: string; backHref: string; backLabel?: string }) {
-  const { role } = useConsole();
+  // 행사 콘솔 밖(F1.2 행사 목록 · 운영진 화면)에서도 쓴다 — 그때는 권한 배지 없음.
+  const role = useConsoleOptional()?.role ?? null;
   return (
     <header className="fa-head">
       <div className="fa-head-row">

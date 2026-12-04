@@ -47,6 +47,10 @@ export function useConsole(): ConsoleValue {
   if (!v) throw new Error('useConsole: FriendshipConsoleProvider 밖에서 사용');
   return v;
 }
+/** Provider 밖(행사 목록 화면 등)에서도 쓸 수 있는 버전 — 없으면 null. */
+export function useConsoleOptional(): ConsoleValue | null {
+  return React.useContext(Ctx);
+}
 /** payload 가 준비된 화면에서만 쓰는 단축(준비 전이면 null). */
 export function useReadyPayload(): AdminEventPayload | null {
   const v = useConsole();

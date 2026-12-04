@@ -311,10 +311,20 @@ S('H. 독립성 · 변경 범위');
   const touched = [...changed, ...untracked];
   const forbidden = /^(app\/kdk|lib\/kdk|components\/kdk|app\/tournaments|components\/tournaments|lib\/tournaments|app\/archive|lib\/archive|app\/finance|lib\/finance|app\/ranking|app\/profile|middleware\.ts|app\/globals\.css|supabase\/(?!friendship\/))/;
   check('KDK · OPEN · Archive · Finance · Ranking · Profile · middleware · 전역 CSS · 기존 SQL 무변경', touched.every((f) => !forbidden.test(f)), touched.filter((f) => forbidden.test(f)));
-  check('F4 는 운영 SQL 파일을 바꾸지 않음', touched.every((f) => !/^supabase\//.test(f)), touched.filter((f) => /^supabase\//.test(f)));
+  // 운영 적용된 SQL(F1 · F1.1)은 절대 바꾸지 않는다. F1.2 단계의 새 SQL 파일(*_f1_2_*)만 추가로 허용(운영 미적용 · 별도 승인).
+  const APPLIED_SQL = /^supabase\/friendship\/(add_friendship_platform|add_friendship_f1_1_safety|rollback_friendship_platform|rollback_friendship_f1_1_safety|verify_friendship_platform_[a-z_]+|verify_friendship_f1_1_[a-zA-Z_]+)\.sql$/;
+  check('운영 적용된 F1 · F1.1 SQL 원본 무변경', touched.every((f) => !APPLIED_SQL.test(f)), touched.filter((f) => APPLIED_SQL.test(f)));
+  const sqlTouched = touched.filter((f) => /^supabase\//.test(f));
+  check('새 SQL 은 교류전 F1.2 파일만', sqlTouched.every((f) => /^supabase\/friendship\/[a-z_]+_f1_2_[a-zA-Z_]+\.sql$/.test(f)), sqlTouched);
+  // 공용 파일은 교류전 경로 예외(행사 콘솔 · F1.2 목록)를 담는 3개만 — 그 밖 /admin 정책 무회귀는 F3 검사 A 가 경로 · 역할별로 확인한다.
   const allowedShared = ['lib/admin/adminAccess.ts', 'app/admin/layout.tsx', 'components/admin/AdminNavConfig.ts'];
-  check('공용 파일 변경 없음(F3 커밋 이후)', changed.every((f) => !allowedShared.includes(f)), changed.filter((f) => allowedShared.includes(f)));
-  check('변경 · 신규 파일은 교류전 범위만', touched.every((f) => /friendship/.test(f)), touched.filter((f) => !/friendship/.test(f)));
+  const nonFriendship = touched.filter((f) => !/friendship/.test(f));
+  check('교류전 밖 변경 파일은 허용된 공용 파일(adminAccess · admin layout · AdminNavConfig)만', nonFriendship.every((f) => allowedShared.includes(f)), nonFriendship.filter((f) => !allowedShared.includes(f)));
+  const sharedDiff = execSync('git diff HEAD -- lib/admin/adminAccess.ts app/admin/layout.tsx components/admin/AdminNavConfig.ts', { encoding: 'utf8' })
+    .split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
+  const sharedOk = (l: string) => /riendship|isFullAdminRole/.test(l) || /^[+-]\s*(\/\/.*)?\r?$/.test(l)
+    || /^-import \{ canAccessAdminRoute \} from '@\/lib\/admin\/adminAccess';\r?$/.test(l);   // ← isFullAdminRole 를 더한 import 로 바뀐 줄
+  check('공용 파일 변경 줄은 교류전 경로 예외뿐(friendship · isFullAdminRole import · 주석)', sharedDiff.every(sharedOk), sharedDiff.filter((l) => !sharedOk(l)));
 }
 
 const total = passed + failures.length;
