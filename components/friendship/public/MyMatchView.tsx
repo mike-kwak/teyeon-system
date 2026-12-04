@@ -1,0 +1,158 @@
+'use client';
+
+// /tournaments/friendship/[slug]/my — MY MATCH(로그인 없음 · 조회 전용).
+//   선수 선택: 이름 검색 · 클럽 표시 · 동명이인 안내 · 선택은 이 기기에 행사별로 기억(useMyPlayer) · ?p=<선수 id> 로도 열림.
+//   NOW PLAYING: 서버 상태 playing 인 내 경기(실제 코트 번호 · 경과는 started_at 이 있을 때만).
+//   UP NEXT   : 대진 순서상 첫 대기 경기. 코트가 정해지기 전이므로 '코트 배정 전'(예상 시각 · 코트 추정 없음).
+//   MY STATS  : 서버 순위 행 그대로(승 · 패 · 득실 · 순위 · 그룹 순위). 독립 계산 없음.
+//   실시간 갱신으로 payload 가 바뀌어도 선택 선수 · 스크롤은 그대로(이 화면은 다시 마운트되지 않는다).
+
+import React from 'react';
+import Link from 'next/link';
+import type { PublicEventPayload } from '@/lib/friendship/types';
+import {
+  duplicateNameIds, elapsedMinutes, myMatchView, playerMap, resolveStoredPlayer, searchPlayers, sideOf,
+} from '@/lib/friendship/publicModel';
+import { basePath, Empty, GroupChip, MatchCard, orderedClubs, PlayerName } from './PublicKit';
+import { useMyPlayer } from './useMyPlayer';
+
+function useNow(ms: number) {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms]);
+  return now;
+}
+
+export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: string }) {
+  const my = useMyPlayer(p);
+  const [picking, setPicking] = React.useState(false);
+  const [q, setQ] = React.useState('');
+  const now = useNow(30_000);
+  const map = playerMap(p);
+  const base = basePath(slug);
+
+  // ?p=<선수 id> 공유 링크 — 공개 명단에 있는 id 만 받아 기억한다.
+  const playersRef = React.useRef(p.players);
+  playersRef.current = p.players;
+  React.useEffect(() => {
+    try {
+      const id = new URLSearchParams(window.location.search).get('p');
+      const ok = resolveStoredPlayer(id, playersRef.current);
+      if (ok) my.select(ok);
+    } catch { /* noop */ }
+    // 최초 1회만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!my.loaded) return <div className="fp-skel" aria-label="불러오는 중" />;
+
+  const view = my.playerId ? myMatchView(p, my.playerId) : null;
+  if (!view || picking) {
+    const dup = duplicateNameIds(p.players);
+    const list = searchPlayers(p.players, q);
+    const clubs = orderedClubs(p.clubs);
+    return (
+      <>
+        <div><p className="fp-eyebrow">MY MATCH</p><h1 className="fp-h1">내 이름을 선택하세요</h1></div>
+        <p className="fp-muted">로그인 없이 참가 명단에서 선택합니다 · 조회 전용 · 선택은 이 기기에만 기억됩니다.</p>
+        {my.stale && !picking && <p className="fp-alert">이 기기에 기억된 선수가 지금 명단에 없습니다. 다시 선택해 주세요.</p>}
+        {p.players.length === 0 ? (
+          <Empty title="선수 명단을 준비하고 있습니다">명단이 공개되면 이름을 선택할 수 있습니다.</Empty>
+        ) : (
+          <>
+            <input className="fp-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색" aria-label="내 이름 검색" autoFocus={picking} enterKeyHint="search" />
+            {list.length === 0 ? (
+              <Empty title={`‘${q}’ 이름이 명단에 없습니다`}>등록된 이름과 다를 수 있습니다. 현장 운영진에게 문의해 주세요.</Empty>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} aria-label="선수 목록">
+                {list.map((x) => {
+                  const club = clubs.find((c) => c.code === x.club);
+                  const cnt = p.matches.filter((m) => m.team1.includes(x.id) || m.team2.includes(x.id)).length;
+                  return (
+                    <button key={x.id} type="button" className="fp-li" onClick={() => { my.select(x.id); setPicking(false); setQ(''); }}>
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                        <PlayerName id={x.id} players={map} />
+                        {dup.has(x.id) && <span className="fp-muted" style={{ fontSize: 12 }}>동명이인 · {club?.name ?? x.club} 소속을 확인하세요</span>}
+                      </span>
+                      <span className="fp-li-side"><GroupChip g={x.group} />{cnt}경기</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {picking && <button type="button" className="fp-btn fp-btn--block" onClick={() => setPicking(false)}>취소</button>}
+          </>
+        )}
+      </>
+    );
+  }
+
+  const me = view.player;
+  const nowM = view.now;
+  const el = nowM ? elapsedMinutes(nowM.started_at, now) : null;
+  // 서버 순위에는 아직 경기를 치르지 않은 선수도 들어 있다 → 완료 경기가 있을 때만 순위를 보여 준다(서버 값 그대로).
+  const ra = view.rankAll && view.rankAll.games > 0 ? view.rankAll : null;
+  const rg = ra && view.rankGroup && view.rankGroup.games > 0 ? view.rankGroup : null;
+  const roleLine = (m: NonNullable<typeof nowM>) => {
+    const s = sideOf(m, me.id)!;
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="fp-team"><div className="fp-team-p" style={{ alignItems: 'center' }}><span className="fp-role">우리</span><PlayerName id={me.id} players={map} me /><PlayerName id={s.partner} players={map} /></div></div>
+        <div className="fp-team"><div className="fp-team-p" style={{ alignItems: 'center' }}><span className="fp-role">상대</span>{s.opponents.map((o) => <PlayerName key={o} id={o} players={map} />)}</div></div>
+      </div>
+    );
+  };
+  return (
+    <>
+      <section className="fp-card fp-card--top" aria-label="내 선수">
+        <div className="fp-sec"><small style={{ letterSpacing: '.18em' }} className="fp-num">MY PLAYER</small><small>이 기기에 기억 · 조회 전용</small></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><PlayerName id={me.id} players={map} size={20} /><GroupChip g={me.group} /></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="fp-btn fp-btn--sm" style={{ flex: 1 }} onClick={() => setPicking(true)}>선수 변경</button>
+          <button type="button" className="fp-btn fp-btn--sm" style={{ flex: 1 }} onClick={() => my.select(null)}>선택 초기화</button>
+        </div>
+      </section>
+
+      {nowM && (
+        <section className="fp-now" aria-label="지금 경기 중">
+          <div className="fp-sec"><h2 style={{ color: 'var(--fm-live)' }}>● NOW PLAYING · 지금 경기 중</h2>{el !== null && <small>경과 {el}분</small>}</div>
+          <div className="fp-now-court"><small>COURT</small><b>{nowM.court ?? '—'}</b><span className="fp-muted">#{nowM.seq} · R{nowM.round}{nowM.group ? ` · ${nowM.group}조` : ''}</span></div>
+          {roleLine(nowM)}
+        </section>
+      )}
+      {view.next && (
+        <section className="fp-next" aria-label="다음 경기">
+          <div className="fp-sec"><h2 style={{ color: 'var(--fm-gold)' }}>UP NEXT · 다음 경기</h2><small>코트 배정 전</small></div>
+          <span className="fp-muted">#{view.next.seq} · R{view.next.round}{view.next.group ? ` · ${view.next.group}조` : ''} · 대기 중 — 배정되면 코트 번호가 표시됩니다.</span>
+          {roleLine(view.next)}
+        </section>
+      )}
+      {!nowM && !view.next && view.counts.total > 0 && (
+        <p className="fp-alert fp-alert--info">남은 경기가 없습니다. 모든 경기를 마쳤습니다 — 결과는 아래 일정과 순위에서 볼 수 있습니다.</p>
+      )}
+
+      <section className="fp-card" aria-label="내 기록">
+        <div className="fp-sec"><h2>MY STATS</h2><Link href={`${base}/results`} className="fp-muted" style={{ fontSize: 12, fontWeight: 800 }}>순위 보기 ›</Link></div>
+        <div className="fp-kpi">
+          <div><b>{view.counts.total}</b><span>배정 경기</span></div>
+          <div><b>{view.counts.complete}</b><span>완료</span></div>
+          <div><b style={{ color: ra ? 'var(--fm-gold)' : undefined }}>{ra ? ra.rank : '—'}</b><span>전체 순위</span></div>
+        </div>
+        {ra ? (
+          <p className="fp-muted" style={{ color: 'var(--fm-text-2)' }}>
+            <b className="fp-num" style={{ fontSize: 17 }}>{ra.wins}</b>승 <b className="fp-num" style={{ fontSize: 17 }}>{ra.losses}</b>패 · 득실 <b className="fp-num" style={{ fontSize: 17 }}>{ra.diff > 0 ? `+${ra.diff}` : ra.diff}</b>
+            {' '}({ra.points_for}:{ra.points_against}){rg ? ` · ${me.group}조 ${rg.rank}위` : ''}
+          </p>
+        ) : <p className="fp-muted">첫 경기 결과가 확정되면 승패 · 순위가 표시됩니다(서버 공식 집계).</p>}
+      </section>
+
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label="내 전체 일정">
+        <div className="fp-sec"><h2>MY SCHEDULE</h2><small>전체 {view.counts.total}경기 · 완료 {view.counts.complete} · 진행 {view.counts.playing} · 대기 {view.counts.waiting}</small></div>
+        {view.schedule.length === 0 ? (
+          <Empty title="배정된 경기가 없습니다">대진이 공개되면 내 경기가 여기에 표시됩니다.</Empty>
+        ) : view.schedule.map((m) => (
+          <MatchCard key={m.id} m={m} players={map} meId={me.id} tone={view.next && m.id === view.next.id ? 'next' : undefined} />
+        ))}
+      </section>
+    </>
+  );
+}

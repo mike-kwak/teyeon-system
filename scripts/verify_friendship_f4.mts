@@ -309,7 +309,8 @@ S('H. 독립성 · 변경 범위');
   const changed = execSync('git diff --name-only HEAD', { encoding: 'utf8' }).split('\n').filter(Boolean);
   const untracked = execSync('git ls-files -o --exclude-standard', { encoding: 'utf8' }).split('\n').filter(Boolean);
   const touched = [...changed, ...untracked];
-  const forbidden = /^(app\/kdk|lib\/kdk|components\/kdk|app\/tournaments|components\/tournaments|lib\/tournaments|app\/archive|lib\/archive|app\/finance|lib\/finance|app\/ranking|app\/profile|middleware\.ts|app\/globals\.css|supabase\/(?!friendship\/))/;
+  //   F5: /tournaments/friendship/** 는 교류전 공개 화면(신규 · 기존 TEYEON OPEN /tournaments/[slug] 와 별개)이라 예외. 그 밖 /tournaments 는 계속 금지.
+  const forbidden = /^(app\/kdk|lib\/kdk|components\/kdk|app\/tournaments(?!\/friendship\/)|components\/tournaments|lib\/tournaments|app\/archive|lib\/archive|app\/finance|lib\/finance|app\/ranking|app\/profile|middleware\.ts|app\/globals\.css|supabase\/(?!friendship\/))/;
   check('KDK · OPEN · Archive · Finance · Ranking · Profile · middleware · 전역 CSS · 기존 SQL 무변경', touched.every((f) => !forbidden.test(f)), touched.filter((f) => forbidden.test(f)));
   // 운영 적용된 SQL(F1 · F1.1)은 절대 바꾸지 않는다. F1.2 단계의 새 SQL 파일(*_f1_2_*)만 추가로 허용(운영 미적용 · 별도 승인).
   const APPLIED_SQL = /^supabase\/friendship\/(add_friendship_platform|add_friendship_f1_1_safety|rollback_friendship_platform|rollback_friendship_f1_1_safety|verify_friendship_platform_[a-z_]+|verify_friendship_f1_1_[a-zA-Z_]+)\.sql$/;

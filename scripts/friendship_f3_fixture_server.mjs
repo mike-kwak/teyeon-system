@@ -209,6 +209,31 @@ async function seedOps() {
 }
 await seedOps();
 
+// ── F5 시드: 공개 참가자 화면(가상) ──
+//   qa-pub-roster : roster · 선수 12명(그룹 없음) · 대진 없음
+//   qa-uni        : (위) unified live → 클럽 점수 공개(club_battle_only) · 비활성 코트 13 추가
+//   qa-pub-arch   : archived · 완료 4 · 클럽 점수 공개 · 그룹 A/B
+async function seedPublic() {
+  const r = await makeEvent('qa-pub-roster', 'QA 공개 · 명단', { mode: 'unified', courts: [[1], [2]], nPlayers: 12, groups: null });
+  for (const s of ['roster']) { const e = await ver('qa-pub-roster'); await asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: s }, p_expected_version: e.version }); }
+  void r;
+  const u = await ver('qa-uni');
+  await asCeo('friendship_update_event', { p_event: u.id, p_patch: { club_score_rule: 'club_battle_only' }, p_expected_version: u.version });
+  const u2 = await ver('qa-uni');
+  await asCeo('friendship_update_event', { p_event: u2.id, p_patch: { club_score_public: true }, p_expected_version: u2.version });
+  await asCeo('friendship_set_courts', { p_event: u.id, p_courts: [2, 4, 6, 9, 10, 12].map((n) => ({ court_no: n, group: '', active: true })).concat([{ court_no: 13, group: '', active: false }]) });
+  const a = await makeEvent('qa-pub-arch', 'QA 공개 · 보관', { mode: 'split', courts: [[1, 'A'], [7, 'B']], nPlayers: 8, groups: ['A', 'B'] });
+  await asCeo('friendship_replace_draw', { p_event: a.id, p_matches: [...roundRobin(a.pid.slice(0, 4), 2, 1, 'A'), ...roundRobin(a.pid.slice(4), 2, 3, 'B')].sort((x, y) => x.round - y.round || x.seq - y.seq) });
+  await goLive('qa-pub-arch');
+  for (const [seq, court, s1, s2] of [[1, 1, 6, 3], [3, 7, 4, 6], [2, 1, 6, 2], [4, 7, 6, 5]]) { await startAt(a.id, seq, court); await complete(a.id, seq, s1, s2); }
+  let e = await ver('qa-pub-arch');
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { club_score_rule: 'per_player_team_games' }, p_expected_version: e.version });
+  e = await ver('qa-pub-arch');
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { club_score_public: true }, p_expected_version: e.version });
+  for (const s of ['finished', 'archived']) { e = await ver('qa-pub-arch'); await asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: s }, p_expected_version: e.version }); }
+}
+await seedPublic();
+
 // ── HTTP ──
 const faults = new Map(); // fn → mode
 const counts = { rpc: 0, byFn: {} };
@@ -308,4 +333,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     return send(res, req, 500, { message: String(e?.message || e) });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin · SQL=${SQL_LEVEL}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin · qa-pub-roster · qa-pub-arch · SQL=${SQL_LEVEL}`));
