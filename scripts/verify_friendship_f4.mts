@@ -318,7 +318,8 @@ S('H. 독립성 · 변경 범위');
   const sqlTouched = touched.filter((f) => /^supabase\//.test(f));
   check('새 SQL 은 교류전 F1.2 파일만', sqlTouched.every((f) => /^supabase\/friendship\/[a-z_]+_f1_2_[a-zA-Z_]+\.sql$/.test(f)), sqlTouched);
   // 공용 파일은 교류전 경로 예외(행사 콘솔 · F1.2 목록)를 담는 3개만 — 그 밖 /admin 정책 무회귀는 F3 검사 A 가 경로 · 역할별로 확인한다.
-  const allowedShared = ['lib/admin/adminAccess.ts', 'app/admin/layout.tsx', 'components/admin/AdminNavConfig.ts'];
+  //   F7: TEYEON 메인(app/page.tsx) 교류전 배너 삽입 3줄 추가(내용 · 최소 변경은 verify_friendship_f7 이 검사).
+  const allowedShared = ['lib/admin/adminAccess.ts', 'app/admin/layout.tsx', 'components/admin/AdminNavConfig.ts', 'app/page.tsx'];
   const nonFriendship = touched.filter((f) => !/friendship/.test(f));
   check('교류전 밖 변경 파일은 허용된 공용 파일(adminAccess · admin layout · AdminNavConfig)만', nonFriendship.every((f) => allowedShared.includes(f)), nonFriendship.filter((f) => !allowedShared.includes(f)));
   const sharedDiff = execSync('git diff HEAD -- lib/admin/adminAccess.ts app/admin/layout.tsx components/admin/AdminNavConfig.ts', { encoding: 'utf8' })

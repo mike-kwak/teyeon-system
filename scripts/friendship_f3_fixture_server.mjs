@@ -235,6 +235,44 @@ async function seedPublic() {
 }
 await seedPublic();
 
+// ── F7 시드: 공식 결과 이미지(가상) ──
+//   qa-res-1  : unified · 1명 · 경기 없음 → 서버가 live 전환을 막아 draw 로 남는다(결과 이미지 대상 아님 · 1명 결과는 단위 테스트)
+//   qa-res-20 : unified · 20명 · 1라운드 5경기 완료 · finished(이미지 1장)
+//   qa-res-21 : unified · 21명 · 1라운드 5경기 같은 점수(동률) · finished · 클럽 점수 비공개(이미지 2장)
+//   qa-res-41 : split · 42명(A 21 · B 21 · 긴 이름 · ★★) · 조별 5경기 완료 · finished · 클럽 점수 공개(전체 3장 + A 2장 + B 2장)
+async function seedResults() {
+  const finishWith = async (slug, ev, games) => {
+    for (const [seq, court, s1, s2] of games) { await startAt(ev, seq, court); await complete(ev, seq, s1, s2); }
+    const e = await ver(slug);
+    return asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: 'finished' }, p_expected_version: e.version });
+  };
+  try {
+    await makeEvent('qa-res-1', 'QA 결과 · 1명', { mode: 'unified', courts: [[1]], nPlayers: 1, groups: null });
+    await goLive('qa-res-1');
+    const e = await ver('qa-res-1');
+    await asCeo('friendship_update_event', { p_event: e.id, p_patch: { status: 'finished' }, p_expected_version: e.version });
+  } catch (err) { console.log('seed qa-res-1:', String(err).slice(0, 120)); }
+  const r20 = await makeEvent('qa-res-20', 'QA 결과 · 20명', { mode: 'unified', courts: [[1], [2]], nPlayers: 20, groups: null });
+  await asCeo('friendship_replace_draw', { p_event: r20.id, p_matches: roundRobin(r20.pid, 1, 1, null) });
+  await goLive('qa-res-20');
+  await finishWith('qa-res-20', r20.id, [[1, 1, 6, 1], [2, 2, 6, 2], [3, 1, 6, 3], [4, 2, 6, 4], [5, 1, 6, 5]]);
+  const r21 = await makeEvent('qa-res-21', 'QA 결과 · 21명 동률', { mode: 'unified', courts: [[1], [2]], nPlayers: 21, groups: null });
+  await asCeo('friendship_replace_draw', { p_event: r21.id, p_matches: roundRobin(r21.pid, 1, 1, null) });
+  await goLive('qa-res-21');
+  await finishWith('qa-res-21', r21.id, [[1, 1, 6, 2], [2, 2, 6, 2], [3, 1, 6, 2], [4, 2, 6, 2], [5, 1, 6, 2]]);
+  const r41 = await makeEvent('qa-res-41', 'QA 결과 · 42명 분할 · 아주 긴 행사 이름 확인용 FRIENDSHIP MATCH 2026', { mode: 'split', courts: [[1, 'A'], [3, 'A'], [7, 'B'], [8, 'B']], nPlayers: 42, groups: ['A', 'B'] });
+  const A = r41.pid.slice(0, 21); const B = r41.pid.slice(21);
+  await asCeo('friendship_replace_draw', { p_event: r41.id, p_matches: [...roundRobin(A, 1, 1, 'A'), ...roundRobin(B, 1, 6, 'B')] });
+  await goLive('qa-res-41');
+  let e = await ver('qa-res-41');
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { club_score_rule: 'per_player_team_games' }, p_expected_version: e.version });
+  e = await ver('qa-res-41');
+  await asCeo('friendship_update_event', { p_event: e.id, p_patch: { club_score_public: true }, p_expected_version: e.version });
+  await finishWith('qa-res-41', r41.id, [[1, 1, 6, 0], [2, 3, 6, 1], [3, 1, 6, 2], [4, 3, 5, 6], [5, 1, 6, 4], [6, 7, 6, 3], [7, 8, 6, 3], [8, 7, 2, 6], [9, 8, 6, 5], [10, 7, 6, 0]]);
+  // 운영진 지정 없음 — 기존 F1.2 '운영진 목록 = 자기 행사만' 기대값을 바꾸지 않기 위해(관리자 화면 확인은 CEO 로).
+}
+await seedResults();
+
 // ── HTTP ──
 const faults = new Map(); // fn → mode
 const counts = { rpc: 0, byFn: {} };
@@ -335,4 +373,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     return send(res, req, 500, { message: String(e?.message || e) });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin · qa-pub-roster · qa-pub-arch · SQL=${SQL_LEVEL}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`friendship F3 fixture on http://127.0.0.1:${PORT} · events: qa-empty · qa-ready · qa-live · qa-ops · qa-uni · qa-fin · qa-pub-roster · qa-pub-arch · qa-res-1/20/21/41 · SQL=${SQL_LEVEL}`));

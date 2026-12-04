@@ -165,6 +165,10 @@ function CloseBody({ payload, slug }: { payload: AdminEventPayload; slug: string
               : <p className="fa-hint" style={{ margin: 0 }}>보존 해제는 전체 관리자(CEO · ADMIN)만 할 수 있습니다.</p>}
           </>
         )}
+        {(e.status === 'finished' || e.status === 'archived') && (
+          // F7 — 공식 결과 공유는 공개 결과 화면에서(참가자와 같은 이미지 · 링크). 관리자 화면에서 따로 만들지 않는다.
+          <a className="fa-btn fa-btn--p fa-btn--block" data-close-result-share href={`/tournaments/friendship/${encodeURIComponent(e.slug)}/results?tab=final`} target="_blank" rel="noopener noreferrer">공식 결과 · 결과 이미지 공유 열기</a>
+        )}
         {e.status !== 'live' && e.status !== 'finished' && e.status !== 'archived' && (
           <p className="fa-muted" style={{ margin: 0 }}>행사가 아직 진행 전입니다({FRIENDSHIP_STATUS_LABEL[e.status]}). 진행 전환은 대시보드에서 합니다.</p>
         )}

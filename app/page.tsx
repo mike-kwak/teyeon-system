@@ -24,6 +24,7 @@ import { fetchClubSchedules } from '@/lib/clubScheduleService';
 import { fetchTournamentEventSummariesForHome } from '@/lib/tournamentCalendarService';
 import { useTennisLogAccess } from '@/hooks/useTennisLogAccess';
 import LuckyVickySpotlight from '@/components/home/LuckyVickySpotlight';
+import FriendshipHomeBanner from '@/components/friendship/home/FriendshipHomeBanner';
 
 // ─── 다음 일정 선정 ───────────────────────────────────────────────────────
 // Club Schedule + Tournament Schedule을 단일 비교 구조로 변환해 가장 가까운 1건 선정.
@@ -564,6 +565,8 @@ export default function Home() {
           flexDirection: 'column',
         }}
       >
+        {/* FRIENDSHIP 교류전 배너(F7) — 서버가 공개 · 배너 켜짐으로 판정한 행사만. 없거나 조회 실패면 아무것도 그리지 않는다. */}
+        <FriendshipHomeBanner />
         {/* ─── Club Board Hero ─────────────────────────────────────────────
             상단: teal band — TEYEON TENNIS CLUB / 테니스로 이어진 인연.
             하단: 3분할 통계 — 활동 회원 / 누적 KDK / 다음 일정              */}

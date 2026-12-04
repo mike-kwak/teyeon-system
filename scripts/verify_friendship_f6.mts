@@ -193,7 +193,8 @@ S('I. 코드 규칙');
   const touched = [...execSync('git diff --name-only HEAD', { encoding: 'utf8' }).split('\n'), ...execSync('git ls-files -o --exclude-standard', { encoding: 'utf8' }).split('\n')].filter(Boolean);
   const forbidden = /^(app\/kdk|lib\/kdk|components\/kdk|app\/tournaments\/(?!friendship\/)|components\/tournaments|lib\/tournaments|app\/archive|lib\/archive|app\/finance|lib\/finance|app\/ranking|app\/profile|middleware\.ts|app\/globals\.css|components\/(RootShell|BottomNav|GlobalHeader|SplashScreen)\.tsx|lib\/navigation\/|lib\/admin\/|app\/admin\/layout\.tsx|hooks\/|supabase\/)/;
   check('KDK 전광판 · OPEN · 공용 셸 · 전역 CSS · SQL 무변경', touched.every((f) => !forbidden.test(f)), touched.filter((f) => forbidden.test(f)));
-  check('변경은 교류전 범위만', touched.every((f) => /friendship/.test(f)), touched.filter((f) => !/friendship/.test(f)));
+  // F7: TEYEON 메인(app/page.tsx)에 교류전 배너 삽입(3줄)만 예외 — 내용은 verify_friendship_f7 이 검사.
+  check('변경은 교류전 범위만(F7 메인 배너 삽입 예외)', touched.every((f) => /friendship/.test(f) || f === 'app/page.tsx'), touched.filter((f) => !/friendship/.test(f) && f !== 'app/page.tsx'));
 }
 
 const total = passed + failures.length;

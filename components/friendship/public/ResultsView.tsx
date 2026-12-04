@@ -15,6 +15,8 @@ import { basePath, clubLogo, Empty, MatchCard, orderedClubs, PlayerName, Seg } f
 import { ClubScoreCard } from './ClubScoreCard';
 import { useMyPlayer } from './useMyPlayer';
 
+import ResultShare from './ResultShare';
+import ShareLinks from './ShareLinks';
 type Tab = 'ranking' | 'final';
 
 export default function ResultsView({ p, slug }: { p: PublicEventPayload; slug: string }) {
@@ -138,6 +140,8 @@ function FinalPanel({ p, slug }: { p: PublicEventPayload; slug: string }) {
           </section>
         );
       })}
+      <ResultShare p={p} />
+      <ShareLinks p={p} slug={slug} kinds={['results', 'home']} title="공식 결과 링크 공유" />
       <div className="fp-ctas">
         <Link href={`${base}/my`} className="fp-btn fp-btn--gold"><span>MY MATCH</span><small>내 경기 결과</small></Link>
         <Link href={`${base}/draw`} className="fp-btn"><span>DRAW</span><small>전체 대진표</small></Link>
