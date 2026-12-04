@@ -456,7 +456,7 @@ section('F. 전광판 scope/layout · 코트');
   const bad = DP.parseDisplayParams('scope=C&layout=GRID');
   check('잘못된 값 = 기본값 + 경고 2', bad.scope === 'ALL' && bad.layout === 'FULL' && bad.warnings.length === 2);
   const rk = DP.parseDisplayParams('layout=RANKING');
-  check('RANKING 예약 = FULL + 준비 중 경고', rk.layout === 'FULL' && rk.warnings[0].includes('준비 중'));
+  check('RANKING = 순위 전용 레이아웃(F6 지원 · 경고 없음)', rk.layout === 'RANKING' && rk.warnings.length === 0);
   check('null 소스', DP.parseDisplayParams(null).scope === 'ALL');
   check('displayQuery', DP.displayQuery(DP.DISPLAY_PRESETS.splitA) === '?scope=A&layout=FULL' && DP.displayQuery(DP.DISPLAY_PRESETS.unifiedSub) === '?scope=ALL&layout=COURTS');
   check('preset 왕복', eq(DP.parseDisplayParams(DP.displayQuery(DP.DISPLAY_PRESETS.splitB)), { scope: 'B', layout: 'FULL', warnings: [] }));

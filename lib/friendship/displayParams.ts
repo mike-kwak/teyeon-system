@@ -1,6 +1,6 @@
 // FRIENDSHIP 교류전 — 듀얼 전광판 URL 설정 · 코트 배치. 순수 함수만.
 //
-//   ?scope=ALL|A|B (기본 ALL) · ?layout=FULL|COURTS (기본 FULL). RANKING 은 예약 — FULL 로 처리하고 경고.
+//   ?scope=ALL|A|B (기본 ALL) · ?layout=FULL|COURTS|RANKING (기본 FULL). RANKING = 순위 전용 화면(F6 에서 예약 → 지원).
 //   잘못된 값은 기본값 + 경고. 그룹이 없는 행사에 scope=A 를 주면 ALL 로 바꾸지 않고 group_missing 으로 알린다
 //   (A 모니터가 조용히 전체를 보여 주는 혼동 방지).
 //   코트 번호는 실제 번호 그대로. 배치는 승인된 교류전 D2 디자인(3=한 줄 · 4=2x2 · 5=3+2 · 6=3+3) — KDK 전광판과 다르다.
@@ -10,9 +10,10 @@ import type { PublicEventPayload, PublicMatch } from './types';
 
 export const DISPLAY_SCOPES = ['ALL', 'A', 'B'] as const;
 export type DisplayScope = (typeof DISPLAY_SCOPES)[number];
-export const DISPLAY_LAYOUTS = ['FULL', 'COURTS'] as const;
+export const DISPLAY_LAYOUTS = ['FULL', 'COURTS', 'RANKING'] as const;
 export type DisplayLayout = (typeof DISPLAY_LAYOUTS)[number];
-export const RESERVED_LAYOUTS = ['RANKING'] as const;
+/** 예약 레이아웃(아직 없음). F6 에서 RANKING 을 정식 지원으로 옮겼다. */
+export const RESERVED_LAYOUTS = [] as const;
 
 export interface DisplayParams {
   scope: DisplayScope;
@@ -41,7 +42,6 @@ export function parseDisplayParams(src: ParamSource): DisplayParams {
   let layout: DisplayLayout = 'FULL';
   if (l) {
     if ((DISPLAY_LAYOUTS as readonly string[]).includes(l)) layout = l as DisplayLayout;
-    else if ((RESERVED_LAYOUTS as readonly string[]).includes(l)) warnings.push('layout=RANKING 은 준비 중이라 FULL 로 표시합니다');
     else warnings.push(`layout=${l} 는 지원하지 않아 FULL 로 표시합니다`);
   }
   return { scope, layout, warnings };
@@ -50,6 +50,7 @@ export function parseDisplayParams(src: ParamSource): DisplayParams {
 export const DISPLAY_PRESETS = {
   unifiedMain: { scope: 'ALL', layout: 'FULL' },
   unifiedSub: { scope: 'ALL', layout: 'COURTS' },
+  ranking: { scope: 'ALL', layout: 'RANKING' },
   splitA: { scope: 'A', layout: 'FULL' },
   splitB: { scope: 'B', layout: 'FULL' },
 } as const satisfies Record<string, { scope: DisplayScope; layout: DisplayLayout }>;

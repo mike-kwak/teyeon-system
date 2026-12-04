@@ -300,7 +300,7 @@ S('G. 실시간 · 화면 코드 규칙');
   check('쓰기 자동 재전송 없음(타이머로 쓰기 호출 없음)', files.every(([, s]) => !/setTimeout\([^)]*(start|complete|return|amend|save|setFriendship)/i.test(s)));
   check('반환 · 취소 · 종료 · 보존에 확인 창 · 정정은 2단계(정정 확인)', /title="이 경기를 대기로 되돌릴까요\?"/.test(files[0][1]) && /정정 확인 —/.test(src('components/friendship/admin/ScoreSheet.tsx')) && /typeWord=\{ask\.to === 'archived' \? '보존'/.test(src('components/friendship/admin/CloseView.tsx')));
   check('운영 화면 = scorer 진입 허용(requireManage 없음) · 종료 화면 = 관리자 전용', !/requireManage/.test(src('app/admin/friendship/[slug]/operate/page.tsx')) && /requireManage/.test(src('app/admin/friendship/[slug]/close/page.tsx')));
-  check('하단 메뉴 경기 운영 잠금 해제 · 전광판(F6) 잠금 유지', !/key: 'operate'[^}]*soon/.test(src('components/friendship/admin/FaShell.tsx')) && /key: 'display'[^}]*soon: 'F6'/.test(src('components/friendship/admin/FaShell.tsx')));
+  check('하단 메뉴 경기 운영 잠금 해제 · 전광판(F6) 열림(/display)', !/key: 'operate'[^}]*soon/.test(src('components/friendship/admin/FaShell.tsx')) && /key: 'display'[^}]*path: '\/display'/.test(src('components/friendship/admin/FaShell.tsx')));
 }
 
 // ═══ H ═══

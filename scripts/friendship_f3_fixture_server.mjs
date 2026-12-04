@@ -3,7 +3,8 @@
 //   핵심: RPC 규칙을 흉내 내지 않는다. 운영과 같은 SQL(F1 + F1.1)을 PGlite(Postgres 16 WASM)에 올리고
 //         PostgREST 처럼 /rest/v1/rpc/<fn> 을 실제 SQL 함수 호출로 바꾼다(권한 · stale · 트리거 · 상태 전환 = 실제 판정).
 //   인증: 가짜 세션 토큰(qa-ceo · qa-admin · qa-scorer · qa-member · qa-other) → auth.uid() 로 전달.
-//   장애 주입: POST /__qa/fault {fn, mode:'drop'|'fail'} — 다음 1회 호출을 '반영 후 응답 끊기' 또는 '반영 전 503'으로.
+//   장애 주입: POST /__qa/fault {fn, mode:'drop'|'fail'|'down'|null} — 'drop'/'fail' = 다음 1회 호출을 '반영 후 응답 끊기' 또는 '반영 전 503'으로 ·
+//              'down' = 해제(mode:null)할 때까지 계속 503(F6 연결 장애 · 복구 검증).
 //
 //   실행:  node scripts/friendship_f3_fixture_server.mjs <pglite dist/index.js 경로> [port=54331]
 //   앱:    NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54331 NEXT_PUBLIC_SUPABASE_ANON_KEY=qa-fake-anon-key next build && next start
@@ -273,7 +274,7 @@ http.createServer(async (req, res) => {
   }
   try {
     const p = url.pathname;
-    if (p === '/__qa/fault' && req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); faults.set(b.fn, b.mode); return send(res, req, 200, { ok: true }); }
+    if (p === '/__qa/fault' && req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); if (b.mode) faults.set(b.fn, b.mode); else faults.delete(b.fn); return send(res, req, 200, { ok: true }); }
     if (p === '/__qa/counts') return send(res, req, 200, counts);
     if (p === '/__qa/sql' && req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); const r = await db.query(b.sql, b.params || []); return send(res, req, 200, r.rows); }
     if (p === '/auth/v1/user') { const u = personaOf(req); return u ? send(res, req, 200, userJson(u)) : send(res, req, 401, { code: 401, msg: 'invalid token' }); }
@@ -314,6 +315,7 @@ http.createServer(async (req, res) => {
       const u = personaOf(req);
       const fault = faults.get(fn);
       if (fault === 'fail') { faults.delete(fn); return send(res, req, 503, { message: 'qa fixture: injected 503' }); }
+      if (fault === 'down') return send(res, req, 503, { message: 'qa fixture: injected outage' });
       const r = await callRpc(u?.id ?? '', fn, args, u ? 'authenticated' : 'anon');
       // 'drop' = 서버는 반영했는데 응답이 중간에 끊김. 바이트를 하나도 안 보내고 끊으면 브라우저가 '재사용 연결 끊김'으로 보고
       //   같은 POST 를 스스로 1회 재전송하므로(Chromium 동작), 헤더 + 본문 일부를 보낸 뒤 끊어 실제 응답 유실을 만든다.
