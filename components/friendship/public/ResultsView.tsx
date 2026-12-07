@@ -11,7 +11,7 @@ import Link from 'next/link';
 import type { PublicEventPayload } from '@/lib/friendship/types';
 import { availableRankingScopes, selectPublicRanking } from '@/lib/friendship/ranking';
 import { isFinalStatus, matchCounts, playerCounts, playerMap, topThree } from '@/lib/friendship/publicModel';
-import { basePath, clubLogo, Empty, MatchCard, orderedClubs, PlayerName, Seg } from './PublicKit';
+import { basePath, clubLogo, Empty, GroupChip, MatchCard, orderedClubs, PlayerName, Seg } from './PublicKit';
 import { ClubScoreCard } from './ClubScoreCard';
 import { useMyPlayer } from './useMyPlayer';
 
@@ -53,7 +53,7 @@ function RankingPanel({ p }: { p: PublicEventPayload }) {
     <>
       <ClubScoreCard p={p} />
       {scopes.length > 1 && (
-        <Seg label="순위 범위" value={scope} onChange={setScope} options={scopes.map((s) => ({ v: s, label: s === 'ALL' ? '전체' : `${s}조` }))} />
+        <Seg label="순위 범위" value={scope} onChange={setScope} options={scopes.map((s) => ({ v: s, label: s === 'ALL' ? '통합 순위' : `${s}조` }))} />
       )}
       <p className="fp-muted">순위 기준: 승수 → 득실 → 이름 가나다순 · 서버 공식 집계</p>
       {meRow && (
@@ -70,8 +70,9 @@ function RankingPanel({ p }: { p: PublicEventPayload }) {
             <div key={r.playerId} id={`rk-${r.playerId}`} className={`fp-rk${r.playerId === my.playerId ? ' fp-rk--me' : ''}`}>
               <span className="fp-rk-n" style={{ color: r.rank <= 3 ? 'var(--fm-gold)' : undefined }}>{r.rank}</span>
               <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                <PlayerName id={r.playerId} players={map} me={r.playerId === my.playerId} />
-                <span className="fp-muted" style={{ fontSize: 12 }}>{r.group ? `${r.group}조 · ` : ''}득 {r.pointsFor} · 실 {r.pointsAgainst}</span>
+                {/* F8: 통합 순위에서는 이름 옆 중립 조 라벨(조별 탭에서는 생략) · 통합 운영(그룹 없음)이면 라벨 없음 */}
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}><PlayerName id={r.playerId} players={map} me={r.playerId === my.playerId} />{scope === 'ALL' && scopes.length > 1 && <GroupChip g={r.group} />}</span>
+                <span className="fp-muted" style={{ fontSize: 12 }}>득 {r.pointsFor} · 실 {r.pointsAgainst}</span>
               </span>
               <span className="fp-rk-s"><span><b>{r.wins}</b>승</span><span><b>{r.losses}</b>패</span><span><b>{r.diff > 0 ? `+${r.diff}` : r.diff}</b></span></span>
             </div>

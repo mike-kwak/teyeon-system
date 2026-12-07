@@ -155,7 +155,7 @@ S('G. 선수명 크기');
   const t = DM.fitTeamNames(items, 120, 60, 22, 100, 6);
   const teamH = (xs: any[]) => xs.reduce((a: number, x: any) => a + (x.wrap ? 2 : 1) * x.px * 1.1, 0);
   check('높이 제한: 두 줄 이름이 있어도 팀 칸 높이 안', teamH(t.slice(0, 2)) + 6 <= 100 && teamH(t.slice(2)) + 6 <= 100, t);
-  check('두 자리 코트 번호가 plate 폭 안(11 · 12)', DM.courtNumberPx(11, 60, 76) * 2 * 0.62 <= 60 - 12 + 1 && DM.courtNumberPx(1, 60, 76) > DM.courtNumberPx(11, 60, 76));
+  check('두 자리 코트 번호가 plate 폭 안(11 · 12)', DM.courtNumberPx(11, 60, 76) * 2 * 0.56 <= 60 - 12 + 1 /* F8: 숫자 글꼴 Barlow Condensed 폭 기준 */ && DM.courtNumberPx(1, 60, 76) > DM.courtNumberPx(11, 60, 76));
   check('글자 폭 추정(한글 1 · 숫자 0.58 · 공백 0.3)', Math.abs(DM.textEm('가1 ') - 1.88) < 1e-9);
 }
 

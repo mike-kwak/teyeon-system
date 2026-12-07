@@ -74,7 +74,7 @@ export function formatResultDate(d: string | null | undefined): string | null {
 }
 
 // ─── 그리기(브라우저 전용) ─────────────────────────────────────────────────────
-const INK = { ty: '#1747C8', mz: '#B4460E', other: '#334155' } as const;
+const INK = { ty: '#1747C8', mz: '#B0480F', other: '#334155' } as const;
 const C = { navy: '#0B1424', text: '#111827', muted: '#4B5563', line: '#D9E1EC', alt: '#F6F8FB', head: '#0E1A2E', gold: '#9A7414', star: '#C08A00', plus: '#047857', minus: '#B91C1C' };
 const MEDAL: Record<number, { bg: string; ink: string }> = { 1: { bg: '#FBEFC6', ink: '#8A6A12' }, 2: { bg: '#E8EDF4', ink: '#5B6B82' }, 3: { bg: '#F6E1CC', ink: '#8A4E18' } };
 const font = (w: number, px: number) => `${w} ${px}px ${RESULT_FONT_STACK}`;
@@ -101,6 +101,22 @@ export async function waitForFonts(): Promise<void> {
     await fonts?.load?.(font(900, 28), '가나다ABC123★');
     await fonts?.ready;
   } catch { /* noop */ }
+}
+
+const MEDAL_RING: Record<number, string> = { 1: '#B8902A', 2: '#7B8AA0', 3: '#A0602A' };
+
+/** 행사명 줄 나누기 — 한 줄(46→30px)에 안 들어가면 두 줄(30px · 공백 우선 · 없으면 글자 기준), 두 번째 줄이 넘치면 말줄임. */
+function titleLines(ctx: CanvasRenderingContext2D, title: string, width: number): Array<{ text: string; px: number }> {
+  const one = fitText(ctx, title, 900, 46, 30, width);
+  ctx.font = font(900, one);
+  if (ctx.measureText(title).width <= width) return [{ text: title, px: one }];
+  const px = 30; ctx.font = font(900, px);
+  const words = title.split(/(\s+)/);
+  let first = '';
+  for (const w of words) { if (ctx.measureText(first + w).width > width) break; first += w; }
+  if (!first.trim()) { const ch = Array.from(title); first = ''; for (const c of ch) { if (ctx.measureText(first + c).width > width) break; first += c; } }
+  const rest = title.slice(first.length).trim();
+  return [{ text: first.trim(), px }, { text: ellipsize(ctx, rest, width), px }];
 }
 
 function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, max: number, min: number, width: number): number {
@@ -165,15 +181,17 @@ export async function renderResultImageBlob(p: PublicEventPayload, page: ResultI
   ctx.fillStyle = C.gold; ctx.font = font(900, 22);
   ctx.fillText('F R I E N D S H I P   M A T C H', W / 2, 74);
   const titleW = W - (PADX + L + 24) * 2;
-  const tpx = fitText(ctx, p.event.title, 900, 46, 26, titleW);
-  ctx.fillStyle = C.navy; ctx.font = font(900, tpx);
-  ctx.fillText(ellipsize(ctx, p.event.title, titleW), W / 2, 128);
+  // F8: 긴 행사명은 말줄임 대신 두 줄(그래도 넘치면 두 번째 줄만 말줄임).
+  const lines = titleLines(ctx, p.event.title, titleW);
+  ctx.fillStyle = C.navy;
+  if (lines.length === 1) { ctx.font = font(900, lines[0].px); ctx.fillText(lines[0].text, W / 2, 128); }
+  else { ctx.font = font(900, lines[0].px); ctx.fillText(lines[0].text, W / 2, 110); ctx.fillText(lines[1].text, W / 2, 144); }
   const names = clubs.slice(0, 2).map((c) => c.short_name || c.name);
   ctx.font = font(900, 24);
   const vs = `${names[0] ?? 'TEYEON'}  ×  ${names[1] ?? 'MINAMZ'}`;
-  ctx.fillStyle = C.text; ctx.fillText(vs, W / 2, 166);
+  ctx.fillStyle = C.text; ctx.fillText(vs, W / 2, lines.length === 1 ? 166 : 178);
   const meta = [formatResultDate(p.event.event_date), p.event.venue].filter(Boolean).join(' · ');
-  if (meta) { ctx.font = font(700, 22); ctx.fillStyle = C.muted; ctx.fillText(ellipsize(ctx, meta, titleW), W / 2, 200); }
+  if (meta) { ctx.font = font(700, 22); ctx.fillStyle = C.muted; ctx.fillText(ellipsize(ctx, meta, titleW), W / 2, lines.length === 1 ? 200 : 208); }
 
   // 제목 줄: 공식 결과 · 범위 · 페이지
   let y = 252;
@@ -224,8 +242,14 @@ export async function renderResultImageBlob(p: PublicEventPayload, page: ResultI
     ctx.fillRect(PADX, ry, W - PADX * 2, rowH);
     ctx.fillStyle = C.line; ctx.fillRect(PADX, ry + rowH - 1, W - PADX * 2, 1);
     const mid = ry + rowH / 2 + 9;
-    ctx.textAlign = 'center'; ctx.font = font(900, 26); ctx.fillStyle = medal ? medal.ink : C.text;
-    ctx.fillText(String(r.rank), col.rank, mid);
+    ctx.textAlign = 'center'; ctx.font = font(900, 26);
+    if (medal) {
+      // F8: TOP 3(서버 rank 1~3 · 경기 있음) = 메달 원 배지
+      ctx.fillStyle = MEDAL_RING[r.rank]; ctx.beginPath(); ctx.arc(col.rank, ry + rowH / 2, 19, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = font(900, 23); ctx.fillText(String(r.rank), col.rank, ry + rowH / 2 + 8);
+    } else {
+      ctx.fillStyle = C.text; ctx.fillText(String(r.rank), col.rank, mid);
+    }
     // 소속 배지
     const side = clubSide(r.club);
     ctx.fillStyle = INK[side]; ctx.beginPath(); ctx.roundRect(col.name, ry + (rowH - 30) / 2, 52, 30, 6); ctx.fill();
@@ -242,12 +266,28 @@ export async function renderResultImageBlob(p: PublicEventPayload, page: ResultI
     ctx.fillText(nm, col.name + 64, mid);
     if (stars) { const nw = ctx.measureText(nm).width; ctx.font = font(900, 22); ctx.fillStyle = C.star; ctx.fillText(stars, col.name + 64 + nw + 8, mid - 2); }
     ctx.textAlign = 'center';
-    if (showGroup && r.group_label) { ctx.font = font(900, 20); ctx.fillStyle = C.gold; ctx.fillText(`${r.group_label}조`, col.group, mid); }
+    if (showGroup && r.group_label) { ctx.font = font(900, 20); ctx.fillStyle = '#475569'; ctx.fillText(`${r.group_label}조`, col.group, mid); } // F8: 조 = 중립 회색(클럽 색과 구분)
     ctx.font = font(900, 26); ctx.fillStyle = C.text; ctx.fillText(String(r.wins), col.win, mid);
     ctx.fillStyle = C.muted; ctx.fillText(String(r.losses), col.loss, mid);
     ctx.textAlign = 'right'; ctx.fillStyle = r.diff > 0 ? C.plus : r.diff < 0 ? C.minus : C.muted;
     ctx.fillText(r.diff > 0 ? `+${r.diff}` : String(r.diff), col.diff, mid);
   });
+
+  // F8: 마지막 페이지 아래 빈 공간 — 마무리 패널(브랜드 · 감사 문구 · 실제 클럽 이름만)
+  const lastBottom = top + page.rows.length * rowH;
+  const spare = footerTop - 24 - (lastBottom + 28);
+  if (page.page === page.pages && spare >= 190) {
+    const py = lastBottom + 28; const ph = spare; // 남은 공간을 채워 아래가 비지 않게
+    ctx.fillStyle = '#F4F7FC'; ctx.beginPath(); ctx.roundRect(PADX, py, W - PADX * 2, ph, 20); ctx.fill();
+    ctx.fillStyle = '#2F6FEA'; ctx.fillRect(PADX + 40, py + 28, (W - PADX * 2 - 80) / 2, 6);
+    ctx.fillStyle = '#C24E19'; ctx.fillRect(PADX + 40 + (W - PADX * 2 - 80) / 2, py + 28, (W - PADX * 2 - 80) / 2, 6);
+    const cy = py + ph / 2 + 10;
+    ctx.textAlign = 'center'; ctx.fillStyle = C.navy; ctx.font = font(900, 38);
+    ctx.fillText('TWO CLUBS. ONE COURT.', W / 2, cy - 18);
+    ctx.font = font(800, 24); ctx.fillStyle = C.muted;
+    const nm2 = clubs.slice(0, 2).map((c) => c.short_name || c.name).join(' × ');
+    ctx.fillText(`${nm2 || 'TEYEON × MINAMZ'} · 함께해 주셔서 감사합니다`, W / 2, cy + 28);
+  }
 
   // 바닥줄
   ctx.fillStyle = C.line; ctx.fillRect(PADX, footerTop, W - PADX * 2, 2);

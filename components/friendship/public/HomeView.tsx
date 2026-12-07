@@ -14,6 +14,7 @@ import { basePath, clubLogo, orderedClubs, PlayerName } from './PublicKit';
 import { ClubScoreCard } from './ClubScoreCard';
 
 import ShareLinks from './ShareLinks';
+import SignatureIntro from './SignatureIntro';
 const CTA: Record<HomeCta, { path: string; label: string; sub: string }> = {
   players: { path: '/players', label: 'PLAYERS', sub: '선수 명단' },
   draw: { path: '/draw', label: 'DRAW', sub: '전체 대진표' },
@@ -38,6 +39,7 @@ export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: str
   const top = isFinalStatus(st) ? topThree(p.ranking.all) : [];
   return (
     <>
+      <SignatureIntro p={p} />
       <section className="fp-card fp-card--top" aria-label="행사">
         {clubs.length >= 2 && (
           <div className="fp-logos">

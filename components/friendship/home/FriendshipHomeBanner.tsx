@@ -90,20 +90,20 @@ function BannerInner() {
     <section
       aria-label="FRIENDSHIP MATCH 교류전"
       data-friendship-banner={status}
-      style={{ marginTop: 12, position: 'relative', overflow: 'hidden', borderRadius: 18, background: 'linear-gradient(180deg,#17253A 0%,#0B1424 100%)', color: '#FFFFFF', boxShadow: '0 10px 24px rgba(11,20,36,0.22)', borderBottom: '3px solid #D4AF37' }}
+      style={{ marginTop: 12, position: 'relative', overflow: 'hidden', borderRadius: 18, background: 'radial-gradient(120% 90% at 50% 0%,#1A2A44 0%,#0B1424 70%)', color: '#FFFFFF', boxShadow: '0 10px 24px rgba(11,20,36,0.22)' }}
     >
-      <div aria-hidden style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 64, background: 'linear-gradient(160deg,#3373F2,#1B4BC2)', clipPath: 'polygon(0 0,100% 0,40% 100%,0 100%)', opacity: 0.9 }} />
-      <div aria-hidden style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 64, background: 'linear-gradient(200deg,#CB5520,#C24E19 45%,#632D19)', clipPath: 'polygon(60% 0,100% 0,100% 100%,0 100%)', opacity: 0.9 }} />
+      {/* F8: 양 클럽 띠(파랑 | 주황 같은 폭) — 위 가장자리에만 두어 상태 칩 · 글자와 겹치지 않는다. */}
+      <div aria-hidden style={{ display: 'flex', height: 5 }}><span style={{ flex: 1, background: 'linear-gradient(90deg,#1B4BC2,#3373F2)' }} /><span style={{ flex: 1, background: 'linear-gradient(90deg,#C24E19,#9C4119)' }} /></div>
       <div style={{ position: 'relative', padding: '14px 18px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.95)', borderRadius: 10, padding: '3px 8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#FFFFFF', borderRadius: 10, padding: '4px 10px' }}>
             {clubs.map((c, i) => {
               const src = clubLogo(c);
               return (
                 <React.Fragment key={c.code}>
                   {i === 1 && <span style={{ color: '#0B1424', fontWeight: 900, fontSize: 13 }}>×</span>}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {src ? <img src={src} alt={c.name} width={32} height={32} style={{ width: 32, height: 32, objectFit: 'contain' }} /> : <b style={{ color: '#0B1424', fontSize: 12 }}>{c.name}</b>}
+                  {src ? <img src={src} alt={c.name} width={36} height={36} style={{ width: 36, height: 36, objectFit: 'contain' }} /> : <b style={{ color: '#0B1424', fontSize: 12 }}>{c.name}</b>}
                 </React.Fragment>
               );
             })}

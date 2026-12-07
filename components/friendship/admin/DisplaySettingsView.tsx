@@ -38,18 +38,12 @@ export default function DisplaySettingsView() {
   const activeCourts = payload.courts.filter((c) => c.active);
   const courtsOf = (s: DisplayScope) => activeCourts.filter((c) => s === 'ALL' || c.group_label === s || (ev.ops_mode !== 'split' && c.group_label === null)).map((c) => c.court_no).sort((a, b) => a - b);
 
-  const presets: Array<{ key: string; title: string; scope: DisplayScope; layout: DisplayLayout }> = split && groups.length === 2
-    ? [
-      { key: 'm1', title: '모니터 1 · A조 FULL', ...DISPLAY_PRESETS.splitA },
-      { key: 'm2', title: '모니터 2 · B조 FULL', ...DISPLAY_PRESETS.splitB },
-      { key: 'all', title: '전체 FULL', ...DISPLAY_PRESETS.unifiedMain },
-      { key: 'rank', title: '전체 순위 RANKING', ...DISPLAY_PRESETS.ranking },
-    ]
-    : [
-      { key: 'm1', title: '모니터 1 · 전체 FULL', ...DISPLAY_PRESETS.unifiedMain },
-      { key: 'm2', title: '모니터 2 · 전체 COURTS', ...DISPLAY_PRESETS.unifiedSub },
-      { key: 'rank', title: '순위 RANKING', ...DISPLAY_PRESETS.ranking },
-    ];
+  // F8 확정(테연배와 같은 역할 분담): 통합 · A/B조 운영 모두 MAIN TV(전체 종합) + SUB MONITOR(전체 코트 전용).
+  //   A/B조 범위 전광판은 아래 '직접 설정'에서만(기능 유지 · 기본 구성 아님).
+  const presets: Array<{ key: string; title: string; sub: string; scope: DisplayScope; layout: DisplayLayout }> = [
+    { key: 'main', title: 'MAIN TV — 전체 종합 전광판', sub: '전체 코트 · 통합 순위 · UP NEXT · 진행 현황', ...DISPLAY_PRESETS.unifiedMain },
+    { key: 'sub', title: 'SUB MONITOR — 전체 코트 전용', sub: '전체 코트만 크게(순위 · 대기 없음)', ...DISPLAY_PRESETS.unifiedSub },
+  ];
 
   const copy = async (path: string) => {
     const url = origin + path;
@@ -86,7 +80,7 @@ export default function DisplaySettingsView() {
       <section className="fa-card" aria-label="빠른 구성" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="fa-between" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <b>빠른 구성</b>
-          <Tag tone="navy">{split && groups.length === 2 ? 'A·B조 독립 운영' : '통합 운영'}</Tag>
+          <Tag tone="navy">{split && groups.length === 2 ? 'A·B조 독립 운영' : '통합 운영'} · 모니터 2대</Tag>
         </div>
         {presets.map((x) => {
           const path = displayPath(slug, x);
@@ -94,8 +88,11 @@ export default function DisplaySettingsView() {
           return (
             <div key={x.key} data-preset={x.key} style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--fa-line-soft)', paddingTop: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <b style={{ fontSize: 15 }}>{x.title}</b>
-                <span className="fa-muted" style={{ fontSize: 13 }}>{x.layout === 'RANKING' ? '순위 전용' : nos.length ? `코트 ${nos.join(' · ')}` : '활성 코트 없음'}</span>
+                <b style={{ fontSize: 16 }}>{x.title}</b>
+                <span className="fa-muted" style={{ fontSize: 13 }}>{nos.length ? `코트 ${nos.join(' · ')}` : '활성 코트 없음'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <span className="fa-hint" style={{ margin: 0 }}>{x.sub}</span>
               </div>
               {actions(path, x.title)}
               {copyNote(path)}

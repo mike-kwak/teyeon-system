@@ -176,11 +176,11 @@ export const RANK_PAGE_MS = 10_000;
  *   · 어떤 이름이든 한 줄 크기가 minPx 보다 작으면 두 줄(말줄임으로 자르지 않는다).
  *   카드 공통 크기 = 한 줄 이름들의 최솟값(두 줄 이름은 공통 크기 이하에서 따로 맞춘다 — 긴 이름 하나가 카드 전체를 작게 만들지 않게).
  */
-export function fitNames(items: ReadonlyArray<{ name: string; stars: number }>, boxPx: number, maxPx: number, minPx: number): Array<{ px: number; wrap: boolean }> {
+export function fitNames(items: ReadonlyArray<{ name: string; stars: number; extraEm?: number }>, boxPx: number, maxPx: number, minPx: number): Array<{ px: number; wrap: boolean }> {
   const readable = Math.max(minPx, Math.round(maxPx * 0.6));
   const info = items.map((x) => {
     const core = textEm(x.name);
-    const em = Math.max(1, core + (x.stars > 0 ? 0.15 + x.stars * STAR_EM : 0));
+    const em = Math.max(1, core + (x.stars > 0 ? 0.15 + x.stars * STAR_EM : 0) + (x.extraEm ?? 0)); // extraEm = 소속 배지(TY/MZ) 등 이름 앞 고정 폭
     const one = Math.floor(boxPx / em);
     const two = Math.floor((boxPx * 2) / (em + 1));
     const wantWrap = core >= 2 && (one < minPx || (core > 5.5 && one < readable && two > one));
@@ -195,7 +195,7 @@ export function fitNames(items: ReadonlyArray<{ name: string; stars: number }>, 
  * fitNames + 높이 제한: 두 팀(앞 절반 · 뒤 절반) 중 줄이 많은 쪽이 heightPx 안에 들어갈 때까지 크기를 낮춘다.
  *   lineH = 줄 높이 배수 · gapPx = 이름 사이 간격 합. (두 줄 이름이 생겨도 카드 아래로 넘치지 않게)
  */
-export function fitTeamNames(items: ReadonlyArray<{ name: string; stars: number }>, boxPx: number, maxPx: number, minPx: number, heightPx: number, gapPx: number, lineH = 1.1): Array<{ px: number; wrap: boolean }> {
+export function fitTeamNames(items: ReadonlyArray<{ name: string; stars: number; extraEm?: number }>, boxPx: number, maxPx: number, minPx: number, heightPx: number, gapPx: number, lineH = 1.1): Array<{ px: number; wrap: boolean }> {
   const half = Math.ceil(items.length / 2);
   const tall = (fits: Array<{ px: number; wrap: boolean }>) => Math.max(
     ...[fits.slice(0, half), fits.slice(half)].map((t) => t.reduce((a, x) => a + (x.wrap ? 2 : 1) * x.px * lineH, 0)),
@@ -215,5 +215,6 @@ export function fitTeamNames(items: ReadonlyArray<{ name: string; stars: number 
 /** 코트 번호 글자 크기 — plate 폭에 자릿수가 들어가게(두 자리 코트 번호 잘림 방지). */
 export function courtNumberPx(courtNo: number, plateW: number, maxPx: number): number {
   const digits = String(courtNo).length;
-  return Math.max(24, Math.min(maxPx, Math.floor((plateW - 12) / (digits * 0.62))));
+  // F8: 숫자 글꼴 Barlow Condensed(숫자 폭 ≈ 0.5em) 기준 — 시스템 글꼴로 대체돼도 넘치지 않게 0.56 으로 둔다.
+  return Math.max(24, Math.min(maxPx, Math.floor((plateW - 12) / (digits * 0.56))));
 }

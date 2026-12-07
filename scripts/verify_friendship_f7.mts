@@ -70,7 +70,7 @@ S('B. 배너');
   check('공개 RPC null → 숨김', /if \(d\.ok && d\.data === null\) return;/.test(bn));
   check('운영진 바로가기는 로그인 + 운영 행사 목록(friendship_list_admin_events)에 있을 때만', /listFriendshipAdminEvents\(\)/.test(bn) && /!user/.test(bn) && /\{staff && \(/.test(bn));
   check('오류 격리(ErrorBoundary · try/catch) — 메인 화면 장애 없음', /getDerivedStateFromError/.test(bn) && /catch \(e\)/.test(bn));
-  const pageDiff = execSync('git diff HEAD -- app/page.tsx', { encoding: 'utf8' });
+  const pageDiff = execSync('git diff 1b1a243 -- app/page.tsx', { encoding: 'utf8' }) /* F7 직전(F6 커밋) 기준 — F7 커밋 뒤에도 같은 검사 */;
   const added = pageDiff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l));
   const removed = pageDiff.split('\n').filter((l) => /^-(?!--)/.test(l));
   check('메인(app/page.tsx) 변경 = 배너 import + 삽입 3줄(삭제 0)', added.length === 3 && removed.length === 0 && added.some((l) => /<FriendshipHomeBanner \/>/.test(l)), { added: added.length, removed: removed.length });

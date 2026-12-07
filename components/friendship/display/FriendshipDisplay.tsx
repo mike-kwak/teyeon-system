@@ -31,6 +31,13 @@ import {
   ASIDE_W, CourtCard, FinalScreen, H, HEADER_H, HEADER_H_COMPACT, LANE_H, LiveHeader, MAIN_GAP, MatchCenterPanel, NoticeScreen,
   PAD, RankingBoard, RankingTower, STACK_GAP, UpNextLane, W, WelcomeScreen,
 } from './displayParts';
+import { FONT_KR, parseDisplayTheme, ThemeCtx, THEMES, useDisplayTheme, type DisplayThemeName } from './displayTheme';
+
+/**
+ * F8 기본 테마 = light — 사용자 확정(12-04): 테니스장 원거리 가독성 · TEYEON OPEN 운영 경험(TV 검수 뒤 밝은 보드).
+ *   다크(Handoff Broadcast Arena)는 삭제하지 않고 ?theme=dark 로 유지. WELCOME · FINAL · 안내 화면은 테마와 무관하게 Dark Navy.
+ */
+export const DEFAULT_DISPLAY_THEME: DisplayThemeName = 'light';
 
 const fmtSeoul = (d: Date, sec = false) => d.toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false, hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}) });
 const scopeName = (s: DisplayScope) => (s === 'ALL' ? '전체' : `${s}조`);
@@ -112,6 +119,8 @@ export default function FriendshipDisplay() {
   const qs = sp?.toString() ?? '';
   const params = useMemo(() => parseDisplayParams(qs), [qs]);
   const showFrame = useMemo(() => new URLSearchParams(qs).get('frame') === '1', [qs]);
+  const themeName = useMemo(() => parseDisplayTheme(new URLSearchParams(qs).get('theme'), DEFAULT_DISPLAY_THEME), [qs]);
+  const theme = THEMES[themeName];
 
   // contain scale(KDK 와 같은 계산)
   const [scale, setScale] = useState(0);
@@ -197,13 +206,14 @@ export default function FriendshipDisplay() {
   return (
     <div
       data-fd-viewer
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', background: '#050B16', cursor: controls ? 'default' : 'none' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', background: theme.letterbox, cursor: controls ? 'default' : 'none' }}
+      data-fd-theme={themeName}
     >
       <div
         data-fd-canvas
-        style={{ width: W, height: H, flexShrink: 0, position: 'relative', overflow: 'hidden', transform: `scale(${scale || 0.0001})`, transformOrigin: 'center center', visibility: scale ? 'visible' : 'hidden', fontFamily: 'inherit' }}
+        style={{ width: W, height: H, flexShrink: 0, position: 'relative', overflow: 'hidden', transform: `scale(${scale || 0.0001})`, transformOrigin: 'center center', visibility: scale ? 'visible' : 'hidden', fontFamily: FONT_KR }}
       >
-        {screen}
+        <ThemeCtx.Provider value={theme}>{screen}</ThemeCtx.Provider>
         {showWarn && params.warnings.length > 0 && (
           <div data-fd-warn style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', borderRadius: 999, background: '#F2C765', color: '#3A2600', fontSize: 16, fontWeight: 900, padding: '5px 16px', whiteSpace: 'nowrap', zIndex: 5 }}>
             {params.warnings.join(' · ')}
@@ -250,6 +260,7 @@ function Board({ p, scope, layout, nowMs, link, error, lastSyncedAt }: {
   p: PublicEventPayload; scope: DisplayScope; layout: 'FULL' | 'COURTS' | 'RANKING'; nowMs: number;
   link: 'connecting' | 'live' | 'polling'; error: boolean; lastSyncedAt: Date | null;
 }) {
+  const theme = useDisplayTheme();
   const kind = displayScreen(p.event.status);
   const view = useMemo(() => resolveDisplayView(p, scope), [p, scope]);
   const players = useMemo(() => playerMap(p), [p]);
@@ -268,7 +279,7 @@ function Board({ p, scope, layout, nowMs, link, error, lastSyncedAt }: {
   const scopePlayers = scope === 'ALL' ? p.players.length : p.players.filter((x) => x.group === scope).length;
 
   const errorBanner = error ? (
-    <div data-fd-stale role="status" style={{ position: 'absolute', bottom: 6, left: '50%', transform: 'translateX(-50%)', zIndex: 6, borderRadius: 999, background: '#D8324A', color: '#FFFFFF', fontSize: 17, fontWeight: 900, padding: '5px 18px', whiteSpace: 'nowrap' }}>
+    <div data-fd-stale role="status" style={{ position: 'absolute', bottom: 3, left: '50%', transform: 'translateX(-50%)', zIndex: 6, borderRadius: 999, background: '#C81E3A', color: '#FFFFFF', fontSize: 22, fontWeight: 900, padding: '3px 22px', whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0,0,0,0.35)' }}>
       서버 응답 지연 · 마지막 정상 갱신 {lastSyncedAt ? fmtSeoul(lastSyncedAt, true) : '없음'} · 자동으로 다시 시도합니다
     </div>
   ) : null;
@@ -310,7 +321,7 @@ function Board({ p, scope, layout, nowMs, link, error, lastSyncedAt }: {
   const courtNos = view.courts.map((c) => c.courtNo);
   const overflow = playingOutsideCourts(p.matches, courtNos, scope);
   const showGroup = scope === 'ALL' && view.groupsInEvent.length > 0;
-  const linkPill = error ? { label: '응답 지연', color: '#D8324A' } : link === 'live' ? { label: '● LIVE 연결', color: '#16A34A' } : link === 'polling' ? { label: '자동 갱신 15초', color: '#B7791F' } : { label: '연결 중', color: '#5B6B82' };
+  const linkPill = error ? { label: '응답 지연', color: '#C81E3A' } : link === 'live' ? { label: '● 실시간 연결', color: '#4ADE80', ink: '#0B1424' } : link === 'polling' ? { label: '자동 갱신 15초', color: '#D9A520', ink: '#0B1424' } : { label: '연결 중', color: '#5B6B82' };
   const headerStats = { playing: counts.playing, waiting: counts.waiting, done: `${counts.complete}/${counts.total}`, percent: counts.percent };
   const clock = fmtSeoul(new Date(nowMs));
   const compact = layout === 'COURTS';
@@ -319,7 +330,7 @@ function Board({ p, scope, layout, nowMs, link, error, lastSyncedAt }: {
 
   const grid = (rows: GridSlot[][], area: { w: number; h: number }, large: boolean) => {
     if (view.courtsStatus === 'no_courts') {
-      return <div style={{ width: area.w, height: area.h, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 18, background: 'rgba(255,255,255,0.6)', fontSize: 34, fontWeight: 900, color: '#3F506A' }}>{scopeName(scope)} 활성 코트가 없습니다</div>;
+      return <div style={{ width: area.w, height: area.h, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 18, background: theme.empty.bg, fontSize: 34, fontWeight: 900, color: theme.empty.ink }}>{scopeName(scope)} 활성 코트가 없습니다</div>;
     }
     const sizes = cellSize(area, rows, MAIN_GAP);
     const byNo = new Map(view.courts.map((c) => [c.courtNo, c]));
@@ -341,8 +352,8 @@ function Board({ p, scope, layout, nowMs, link, error, lastSyncedAt }: {
 
   return (
     <div data-fd-screen="live" data-fd-layout={layout} style={{ position: 'absolute', inset: 0 }}>
-      <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,#E6EEF9 0%,#D3DEEF 55%,#BFCEE5 100%)' }} />
-      <div style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', gap: STACK_GAP, padding: PAD, color: '#0A172F' }}>
+      <div aria-hidden style={{ position: 'absolute', inset: 0, background: theme.canvas }} />
+      <div style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', gap: STACK_GAP, padding: PAD, color: theme.ink }}>
         {header}
         {layout === 'COURTS' && grid(courtsGridRows(courtNos), { w: W - PAD * 2, h: mainH }, true)}
         {layout === 'RANKING' && (
