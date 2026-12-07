@@ -168,7 +168,8 @@ S('F. SQL 파일 형식');
 {
   const DIR = 'supabase/friendship';
   const mig = fs.readFileSync(`${DIR}/add_friendship_f1_2_safety.sql`, 'utf8');
-  const rb = fs.readFileSync(`${DIR}/rollback_friendship_f1_2_safety.sql`, 'utf8');
+  // F9: 줄 끝 정규화(F1 원문 f1 과 같게) — core.autocrlf=true 깨끗한 checkout(CRLF)에서도 같은 내용이면 같게 비교.
+  const rb = fs.readFileSync(`${DIR}/rollback_friendship_f1_2_safety.sql`, 'utf8').replace(/\r/g, '');
   for (const [n, s] of [['migration', mig], ['rollback', rb]] as const) {
     check(`${n}: 단일 트랜잭션(begin 1 · commit 1)`, (s.match(/^begin;$/gm) ?? []).length === 1 && (s.match(/^commit;$/gm) ?? []).length === 1);
     check(`${n}: lock_timeout · statement_timeout`, /set local lock_timeout = '5s'/.test(s) && /set local statement_timeout = '60s'/.test(s));
