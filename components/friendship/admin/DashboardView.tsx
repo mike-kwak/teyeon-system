@@ -201,7 +201,7 @@ export default function DashboardView() {
         {tile('운영진', staffCount === undefined || staffCount === null ? '행사 관리자 · 경기 입력 담당' : `${staffCount}명 지정`, `${base}/staff`, manageLock)}
         {tile('경기 운영', e.status === 'live' ? `진행 ${c.matches.playing} · 대기 ${c.matches.waiting}` : '코트 · 대기열 · 결과 입력(진행 중 단계)', `${base}/operate`, null)}
         {canManage && (e.status === 'live' || e.status === 'finished' || e.status === 'archived') && tile('결과 확정 · 운영 종료', e.status === 'live' ? '미완료 경기 확인 후 종료' : '종료 취소 · 보존', `${base}/close`, null)}
-        {tile('전광판 설정', '', null, '준비 중(F6)')}
+        {tile('전광판 설정', 'MAIN TV · SUB MONITOR 주소', `${base}/display`, null)}
       </section>
       {role === 'scorer' && (
         <Alert tone="info">경기 입력 담당은 <b>경기 시작 · 대기 복귀 · 결과 입력</b>만 할 수 있습니다. 설정 · 선수 · 대진 · 정정 · 결과 확정은 행사 관리자 이상.</Alert>

@@ -15,6 +15,7 @@ import { ClubScoreCard } from './ClubScoreCard';
 
 import ShareLinks from './ShareLinks';
 import SignatureIntro from './SignatureIntro';
+import PoweredByTeyeon from './PoweredByTeyeon';
 const CTA: Record<HomeCta, { path: string; label: string; sub: string }> = {
   players: { path: '/players', label: 'PLAYERS', sub: '선수 명단' },
   draw: { path: '/draw', label: 'DRAW', sub: '전체 대진표' },
@@ -122,6 +123,7 @@ export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: str
       )}
       <ShareLinks p={p} slug={slug} kinds={e.status === 'finished' || e.status === 'archived' ? ['home', 'results'] : p.matches.length ? ['home', 'draw'] : ['home']} title="교류전 링크 공유" />
       <p className="fp-muted" style={{ textAlign: 'center', fontSize: 12 }}>공개 정보는 로그인 없이 볼 수 있습니다.</p>
+      <PoweredByTeyeon />
     </>
   );
 }

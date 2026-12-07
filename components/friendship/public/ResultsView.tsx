@@ -16,6 +16,7 @@ import { ClubScoreCard } from './ClubScoreCard';
 import { useMyPlayer } from './useMyPlayer';
 
 import ResultShare from './ResultShare';
+import PoweredByTeyeon from './PoweredByTeyeon';
 import ShareLinks from './ShareLinks';
 type Tab = 'ranking' | 'final';
 
@@ -153,6 +154,7 @@ function FinalPanel({ p, slug }: { p: PublicEventPayload; slug: string }) {
           {results.map((m) => <MatchCard key={m.id} m={m} players={map} />)}
         </div>
       </details>
+      <PoweredByTeyeon />
     </>
   );
 }

@@ -142,5 +142,12 @@ export const FP_CSS = `
 .fp-nav a[aria-current="page"]{color:var(--fm-gold);border-top-color:var(--fm-gold)}
 .fp-nav svg{width:22px;height:22px}
 .fp-nav span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* POWERED BY TEYEON SYSTEM — 경기 정보보다 낮은 우선순위(카드 · 그림자 없음) */
+.fp-pw{margin-top:10px;padding:16px 4px 4px;border-top:1px solid var(--fm-line-soft);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.fp-pw-e{margin:0;font-size:11px;font-weight:800;letter-spacing:.24em;color:var(--fm-text-5)}
+.fp-pw-t{margin:0;font-size:15px;font-weight:800;letter-spacing:.2em;color:var(--fm-text-3)}
+.fp-pw-d{margin:0;font-size:12px;color:var(--fm-text-4)}
+.fp-pw-a{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+.fp-pw-a a{min-height:40px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--fm-line);color:var(--fm-text-3);font-size:12px;font-weight:800}
 @media (prefers-reduced-motion:reduce){.fp-skel{animation:none}.fp-root *{transition:none!important;animation:none!important}}
 `;

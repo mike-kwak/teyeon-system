@@ -55,6 +55,7 @@ export const FA_CSS = `
 /* 버튼 */
 .fa-btn{min-height:48px;border-radius:10px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:900;white-space:nowrap;text-align:center;border:1px solid transparent;line-height:1.2}
 .fa-btn--p{background:var(--fa-primary);color:#FFFFFF}
+.fa-root a.fa-btn--p{color:#FFFFFF} /* 링크형 Primary 버튼 — .fa-root a{color:inherit} 보다 우선(대비 4.5:1 이상) */
 .fa-btn--s{border-color:var(--fa-line-input);background:#FFFFFF;color:var(--fa-text);font-weight:800}
 .fa-btn--d{background:var(--fa-err);color:#FFFFFF}
 .fa-btn--x,.fa-btn:disabled{border:1px dashed var(--fa-line-input);background:var(--fa-bg);color:var(--fa-text-4)}
