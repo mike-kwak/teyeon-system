@@ -31,8 +31,8 @@ const SS_KEY_PREFIX = 'teyeon_guest_pass_intro_token_';
  *
  * - preparing → '대진표 준비 중' (KDK 세션이 연결된 경우 상태 문구 통일).
  * - ready / in_progress → '대진표·현재 경기 보기' 액션.
- * - settling → '경기 결과 확인' 액션 (확정 전 — 순위/정산은 확정 후 표시 안내).
- * - finished → '최종 순위·정산 결과 보기' 액션.
+ * - settling → '경기 결과 확인' 액션 (확정 전 — 순위는 확정 후 표시 안내).
+ * - finished → '최종 순위·경기 결과 보기' 액션(공개 KDK 상세는 재무 정보 없음 — PUBLIC KDK 최소화).
  *
  * 공개 KDK 상세 라우트(/club/kdk/[sessionId]) 로 연결 — 점수 입력 / 관리 버튼 없음.
  * href 에 gp=<token> 을 실어 공개 화면에서 같은 일정의 Guest Pass 로 복귀할 수 있게 한다
@@ -73,7 +73,7 @@ function mergeMatchWithKdkState(
                 ...base,
                 state: 'in_progress',
                 headline: '경기 결과 정리 중입니다',
-                body: '최종 순위와 정산 내용은 운영진 확정 후 표시됩니다.',
+                body: '최종 순위는 운영진 확정 후 표시됩니다.',
                 actions: [{ label: '경기 결과 확인', href }],
             };
         case 'finished':
@@ -81,8 +81,8 @@ function mergeMatchWithKdkState(
                 ...base,
                 state: 'finished',
                 headline: '공식 경기 결과가 등록되었습니다',
-                body: '최종 순위, 게스트비, 벌금 정산 내용을 확인할 수 있습니다.',
-                actions: [{ label: '최종 순위·정산 결과 보기', href }],
+                body: '최종 순위와 공식 경기 결과를 확인할 수 있습니다.',
+                actions: [{ label: '최종 순위·경기 결과 보기', href }],
             };
         default:
             return base;

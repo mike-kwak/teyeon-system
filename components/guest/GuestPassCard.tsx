@@ -380,7 +380,7 @@ export default function GuestPassCard({ data, previewBadge, footerCta }: GuestPa
                     `}</style>
                 </SectionCard>
 
-                {/* ── 이 페이지에서 확인하세요 — 경기 전(대진표) / 경기 후(순위·정산) 안내 ──
+                {/* ── 이 페이지에서 확인하세요 — 경기 전(대진표) / 경기 후(순위·경기 결과) 안내 ──
                     실제 콘텐츠는 하단 'KDK 경기 안내' 영역에 표시됨을 명시(위치 모호 표현 제거).
                     우측 버튼은 실제로 해당 영역으로 스크롤 이동. */}
                 <section
@@ -424,21 +424,21 @@ export default function GuestPassCard({ data, previewBadge, footerCta }: GuestPa
                         </div>
                     </div>
 
-                    {/* 경기 후 — 순위와 정산 확인 */}
+                    {/* 경기 후 — 순위와 경기 결과 확인 */}
                     <div style={{ marginTop: 8, display: 'flex', gap: 10, alignItems: 'flex-start', padding: '11px 12px', borderRadius: 12, background: '#FFFFFF', border: '1px solid rgba(31,95,181,0.18)' }}>
                         <span style={{ width: 28, height: 28, borderRadius: 9, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(31,95,181,0.10)' }}>
                             <Trophy size={15} strokeWidth={2.2} style={{ color: '#1F5FB5' }} />
                         </span>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                            <p style={{ margin: 0, fontSize: 12.5, fontWeight: 900, color: '#0F172A', wordBreak: 'keep-all' }}>경기 후 — 순위와 정산 확인</p>
+                            <p style={{ margin: 0, fontSize: 12.5, fontWeight: 900, color: '#0F172A', wordBreak: 'keep-all' }}>경기 후 — 순위와 경기 결과 확인</p>
                             <p style={{ margin: '3px 0 0', fontSize: 11.5, fontWeight: 600, color: '#475569', lineHeight: 1.6, wordBreak: 'keep-all' }}>
-                                경기 종료 후 결과가 확정되면 <b style={{ color: '#1F5FB5' }}>같은 영역</b>에서 최종 순위와 게스트비·벌금 정산 내용을 확인할 수 있습니다.
+                                경기 종료 후 결과가 확정되면 <b style={{ color: '#1F5FB5' }}>같은 영역</b>에서 최종 순위와 공식 경기 결과를 확인할 수 있습니다.
                             </p>
                         </div>
                     </div>
 
                     <p style={{ margin: '12px 4px 0', fontSize: 11, fontWeight: 800, color: '#0E8079', lineHeight: 1.55, textAlign: 'center', wordBreak: 'keep-all' }}>
-                        이 링크 하나로 <b>경기 전에는 대진표</b>, <b>경기 후에는 최종 순위와 정산 내용</b>을 확인할 수 있습니다.
+                        이 링크 하나로 <b>경기 전에는 대진표</b>, <b>경기 후에는 최종 순위와 경기 결과</b>를 확인할 수 있습니다.
                     </p>
                 </section>
 
@@ -598,7 +598,7 @@ export default function GuestPassCard({ data, previewBadge, footerCta }: GuestPa
                     <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '0 0 12px', padding: '9px 11px', borderRadius: 10, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.22)' }}>
                         <Timer size={13} strokeWidth={2.2} style={{ color: '#B45309', flexShrink: 0, marginTop: 1 }} />
                         <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#92400E', lineHeight: 1.6, wordBreak: 'keep-all' }}>
-                            게스트비는 <b>정모가 끝난 뒤 정산</b>됩니다. 벌금이 발생한 경우 최종 순위와 함께 이 화면에서 안내돼요.
+                            게스트비는 <b>정모가 끝난 뒤 정산</b>됩니다. 벌금이 발생한 경우 초대한 회원 또는 운영진이 따로 안내해 드려요.
                         </p>
                     </div>
                     {data.fee.note && (
