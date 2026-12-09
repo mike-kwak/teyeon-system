@@ -48,8 +48,10 @@ try { await db.exec('create publication supabase_realtime;'); } catch { /* PGlit
 await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_platform.sql'), 'utf8'));
 await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_1_safety.sql'), 'utf8'));
 // FX_SQL=f12 → F1.2 까지 적용(운영 SQL 적용 후 상태). 없으면 F1.1(운영 현재 상태 · 목록 RPC 없음).
-const SQL_LEVEL = process.env.FX_SQL === 'f12' ? 'f12' : 'f11';
-if (SQL_LEVEL === 'f12') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_2_safety.sql'), 'utf8'));
+// FX_SQL=f13 → F1.3(참가자 개인 입력 링크)까지 적용.
+const SQL_LEVEL = process.env.FX_SQL === 'f13' ? 'f13' : process.env.FX_SQL === 'f12' ? 'f12' : 'f11';
+if (SQL_LEVEL === 'f12' || SQL_LEVEL === 'f13') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_2_safety.sql'), 'utf8'));
+if (SQL_LEVEL === 'f13') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_3_participant_pass.sql'), 'utf8'));
 for (const p of Object.values(PERSONAS)) await db.query('insert into public.profiles values ($1, $2, $3, null)', [p.id, p.role, p.nickname]);
 
 // ── 가상 회원(QA 전용 이름) ──
@@ -63,9 +65,24 @@ for (const m of memberRows) await db.query('insert into public.members values ($
 for (const m of memberRows) if (m.auth && !Object.values(PERSONAS).some((p) => p.id === m.auth)) await db.query('insert into public.profiles values ($1, $2, $3, null) on conflict do nothing', [m.auth, 'MEMBER', m.nickname]);
 
 // ── RPC 호출(실제 SQL) ──
+// PostgREST 처럼 배열형 인자(uuid[] 등)는 JSON 배열 → Postgres 배열로 바꾼다(jsonb 인자는 JSON 그대로).
+const argTypeCache = new Map();
+async function argTypes(fn) {
+  if (!argTypeCache.has(fn)) {
+    const r = await db.query(`select a.n, a.t from pg_proc p, unnest(p.proargnames, p.proargtypes::regtype[]::text[]) as a(n, t) where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn]);
+    argTypeCache.set(fn, new Map(r.rows.map((x) => [x.n, x.t])));
+  }
+  return argTypeCache.get(fn);
+}
+const pgArray = (arr) => `{${arr.map((x) => (x === null ? 'NULL' : `"${String(x).replace(/["\\]/g, (c) => `\\${c}`)}"`)).join(',')}}`;
 async function callRpc(uid, fn, args, role = 'authenticated') {
   const keys = Object.keys(args || {});
-  const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === 'object' ? JSON.stringify(v) : v; });
+  const types = await argTypes(fn);
+  const vals = keys.map((k) => {
+    const v = args[k];
+    if (Array.isArray(v) && /\[\]$/.test(types.get(k) || '')) return pgArray(v);
+    return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+  });
   await db.exec('begin');
   try {
     await db.exec(`set local role ${role}`);

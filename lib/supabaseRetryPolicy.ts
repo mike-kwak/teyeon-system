@@ -42,6 +42,10 @@ export const NO_RETRY_RPCS: ReadonlySet<string> = new Set([
   'friendship_amend_score',
   'friendship_set_match_cancelled',
   'friendship_save_waiting_match',   // F1.1
+  // F1.3 참가자 개인 입력 링크 — 발급(새 토큰 생성) · 폐기 · 참가자 결과 제출. 재전송하면 이미 발급/완료된 상태와 섞인다(재조회로 판정).
+  'friendship_issue_player_passes',
+  'friendship_revoke_player_passes',
+  'friendship_participant_submit_result',
 ]);
 
 const RPC_PATH = /\/rest\/v1\/rpc\/([^/?#]+)$/;

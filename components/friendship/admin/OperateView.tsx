@@ -24,6 +24,7 @@ import { NoticeBar } from './FaShell';
 import { Alert, ConfirmModal, Empty, PlayerToken, Sheet, Spinner, Tag } from './ui';
 import { GroupChip, MatchTeams, matchLabel, OpStyleTag, playerIndex, teamText, useOperateWrite, type PlayerIndex } from './OperateKit';
 import { ScoreSheet } from './ScoreSheet';
+import { listParticipantResults } from '@/lib/friendship/participantPass';
 import { WaitingMatchSheet } from './WaitingMatchSheet';
 
 function useNow(ms: number) {
@@ -58,6 +59,15 @@ function OperateBoardView({ payload, slug }: { payload: AdminEventPayload; slug:
   const board = buildOperateBoard(payload, { group });
   const idx = React.useMemo(() => playerIndex(payload), [payload]);
   const w = useOperateWrite();
+  // F11: 참가자(승리팀 대표)가 최초 입력한 결과 표시 — 운영진 확인 · 정정 판단용. 서버가 F1.3 전이면 표시만 생략.
+  const [byParticipant, setByParticipant] = React.useState<Map<string, string>>(new Map());
+  React.useEffect(() => {
+    let alive = true;
+    void listParticipantResults(payload.event.id).then((r) => {
+      if (alive && r.ok) setByParticipant(new Map(r.data.results.map((x) => [x.match_id, x.name ?? '참가자'])));
+    });
+    return () => { alive = false; };
+  }, [payload.event.id, payload.tick]);
   const [dialog, setDialog] = React.useState<Dialog>(null);
   const [pickCourt, setPickCourt] = React.useState<number | null>(null);
   const now = useNow(30_000);
@@ -132,7 +142,7 @@ function OperateBoardView({ payload, slug }: { payload: AdminEventPayload; slug:
         ) : (
           <div className="op-courts">
             {board.courts.map((c) => (
-              <CourtCard key={c.courtNo} c={c} idx={idx} now={now} canPlay={caps.play} busy={w.busy}
+              <CourtCard key={c.courtNo} c={c} idx={idx} now={now} byParticipant={c.match ? byParticipant.get(c.match.id) : undefined} canPlay={caps.play} busy={w.busy}
                 onScore={(m) => setDialog({ kind: 'score', base: m, mode: 'complete' })}
                 onReturn={(m) => setDialog({ kind: 'return', base: m })}
                 onStartNext={(m) => { void start(m, c.courtNo); }} />
@@ -162,10 +172,10 @@ function OperateBoardView({ payload, slug }: { payload: AdminEventPayload; slug:
         <h2 className="fa-ct">최근 완료 <span className="fa-hint">{board.recent.length}</span></h2>
         {board.recent.length === 0 ? <p className="fa-muted" style={{ margin: 0 }}>아직 완료된 경기가 없습니다.</p> : (
           <>
-            <div>{board.recent.slice(0, RECENT_SHOWN).map((m) => <RecentRow key={m.id} m={m} idx={idx} canAmend={caps.amend} busy={w.busy} onAmend={() => setDialog({ kind: 'score', base: m, mode: 'amend' })} />)}</div>
+            <div>{board.recent.slice(0, RECENT_SHOWN).map((m) => <RecentRow key={m.id} m={m} idx={idx} byParticipant={byParticipant.get(m.id)} canAmend={caps.amend} busy={w.busy} onAmend={() => setDialog({ kind: 'score', base: m, mode: 'amend' })} />)}</div>
             {board.recent.length > RECENT_SHOWN && (
               <details className="fa-more"><summary>나머지 {board.recent.length - RECENT_SHOWN}경기 보기</summary>
-                <div>{board.recent.slice(RECENT_SHOWN).map((m) => <RecentRow key={m.id} m={m} idx={idx} canAmend={caps.amend} busy={w.busy} onAmend={() => setDialog({ kind: 'score', base: m, mode: 'amend' })} />)}</div>
+                <div>{board.recent.slice(RECENT_SHOWN).map((m) => <RecentRow key={m.id} m={m} idx={idx} byParticipant={byParticipant.get(m.id)} canAmend={caps.amend} busy={w.busy} onAmend={() => setDialog({ kind: 'score', base: m, mode: 'amend' })} />)}</div>
               </details>
             )}
           </>
@@ -227,8 +237,8 @@ function OperateBoardView({ payload, slug }: { payload: AdminEventPayload; slug:
   );
 }
 
-function CourtCard({ c, idx, now, canPlay, busy, onScore, onReturn, onStartNext }: {
-  c: OperateCourt; idx: PlayerIndex; now: number; canPlay: boolean; busy: boolean;
+function CourtCard({ c, idx, now, canPlay, busy, onScore, onReturn, onStartNext, byParticipant }: {
+  c: OperateCourt; idx: PlayerIndex; now: number; canPlay: boolean; busy: boolean; byParticipant?: string;
   onScore: (m: AdminMatchRow) => void; onReturn: (m: AdminMatchRow) => void; onStartNext: (m: AdminMatchRow) => void;
 }) {
   const m = c.match;
@@ -241,6 +251,7 @@ function CourtCard({ c, idx, now, canPlay, busy, onScore, onReturn, onStartNext 
         {c.state === 'empty' && <span className="op-state op-state--empty">빈 코트</span>}
       </div>
       {m && <span className="op-meta">{matchLabel(m)}{m.kind === 'club_battle' ? ' · 클럽 대항' : ''}</span>}
+      {c.state === 'result' && byParticipant && <span><Tag tone="info">참가자 입력 · {byParticipant}</Tag></span>}
       {m && <MatchTeams m={m} idx={idx} showScore={c.state === 'result'} />}
       {c.state === 'live' && m && canPlay && (
         <div className="op-acts">
@@ -286,11 +297,11 @@ function QueueRow({ q, idx, canPlay, canEdit, busy, onStart, onEdit }: {
   );
 }
 
-function RecentRow({ m, idx, canAmend, busy, onAmend }: { m: AdminMatchRow; idx: PlayerIndex; canAmend: boolean; busy: boolean; onAmend: () => void }) {
+function RecentRow({ m, idx, canAmend, busy, onAmend, byParticipant }: { m: AdminMatchRow; idx: PlayerIndex; canAmend: boolean; busy: boolean; onAmend: () => void; byParticipant?: string }) {
   return (
     <div className="op-q">
       <div className="fa-between">
-        <span className="op-meta">{matchLabel(m)} <GroupChip g={m.group_label} />{m.court_no ? ` · 코트 ${m.court_no}` : ''}</span>
+        <span className="op-meta">{matchLabel(m)} <GroupChip g={m.group_label} />{m.court_no ? ` · 코트 ${m.court_no}` : ''}{byParticipant ? <> <Tag tone="info">참가자 입력 · {byParticipant}</Tag></> : null}</span>
         {canAmend && <button type="button" className="fa-btn fa-btn--s fa-btn--sm" disabled={busy} onClick={onAmend}>정정</button>}
       </div>
       <MatchTeams m={m} idx={idx} size={14} showScore />

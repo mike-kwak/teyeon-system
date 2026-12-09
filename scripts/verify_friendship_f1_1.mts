@@ -70,7 +70,8 @@ section('A. 재시도 정책(G12)');
   for (const fn of WRITE) check(`쓰기 ${fn} → 재시도 안 함`, RP.isNoRetryRequest(url(fn), { method: 'POST' }) === true);
   for (const fn of READ) check(`읽기 ${fn} → 기존 재시도 유지`, RP.isNoRetryRequest(url(fn), { method: 'POST' }) === false);
   for (const fn of TOURNAMENT) check(`기존 대회 ${fn} → 그대로 재시도 제외`, RP.isNoRetryRequest(url(fn), { method: 'POST' }) === true);
-  check('NO_RETRY_RPCS = 대회 9 + 교류전 13 = 22', RP.NO_RETRY_RPCS.size === 22, RP.NO_RETRY_RPCS.size);
+  // F11(F1.3): 참가자 개인 링크 발급 · 폐기 · 결과 제출 3개 추가 → 교류전 16
+  check('NO_RETRY_RPCS = 대회 9 + 교류전 16 = 25', RP.NO_RETRY_RPCS.size === 25, RP.NO_RETRY_RPCS.size);
   for (const fn of ['save_kdk_match', 'start_kdk_match', 'update_kdk_session', 'record_finance_payment', 'save_archive']) {
     check(`KDK · Finance 등 ${fn} → 기존 재시도 유지`, RP.isNoRetryRequest(url(fn), { method: 'POST' }) === false);
   }

@@ -9,12 +9,13 @@
 
 import React from 'react';
 import Link from 'next/link';
-import type { PublicEventPayload } from '@/lib/friendship/types';
+import type { PublicEventPayload, PublicMatch } from '@/lib/friendship/types';
 import {
   duplicateNameIds, elapsedMinutes, myMatchView, playerMap, resolveStoredPlayer, searchPlayers, sideOf,
 } from '@/lib/friendship/publicModel';
-import { basePath, Empty, GroupChip, MatchCard, orderedClubs, PlayerName } from './PublicKit';
+import { basePath, PageTitle, Empty, GroupChip, MatchCard, orderedClubs, PlayerName } from './PublicKit';
 import { useMyPlayer } from './useMyPlayer';
+import { PassPanel, playingMatchOf, ResultSheet, useParticipantPass } from './ParticipantResult';
 
 function useNow(ms: number) {
   const [now, setNow] = React.useState(() => Date.now());
@@ -29,6 +30,10 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
   const now = useNow(30_000);
   const map = playerMap(p);
   const base = basePath(slug);
+  // F11 개인 입력 링크(#pass=…) — 확인되면 그 선수를 MY PLAYER 로 맞춰 준다(조회 편의). 권한 판정은 서버.
+  const pass = useParticipantPass(p, (id) => my.select(id));
+  // 시트는 '연 시점의 경기' 스냅숏으로 유지 — 저장 직후 재조회로 경기가 complete 가 돼도 완료 안내가 사라지지 않게(닫기는 사용자가)
+  const [sheet, setSheet] = React.useState<PublicMatch | null>(null);
 
   // ?p=<선수 id> 공유 링크 — 공개 명단에 있는 id 만 받아 기억한다.
   const playersRef = React.useRef(p.players);
@@ -52,7 +57,8 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
     const clubs = orderedClubs(p.clubs);
     return (
       <>
-        <div><p className="fp-eyebrow">MY MATCH</p><h1 className="fp-h1">내 이름을 선택하세요</h1></div>
+        <PageTitle eyebrow="MY MATCH" title="내 이름을 선택하세요" />
+        <PassPanel pass={pass} selectedId={my.playerId} />
         <p className="fp-muted">로그인 없이 참가 명단에서 선택합니다 · 조회 전용 · 선택은 이 기기에만 기억됩니다.</p>
         {my.stale && !picking && <p className="fp-alert">이 기기에 기억된 선수가 지금 명단에 없습니다. 다시 선택해 주세요.</p>}
         {p.players.length === 0 ? (
@@ -101,27 +107,36 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
       </div>
     );
   };
+  const passOk = pass.state.kind === 'valid' ? pass.state : null;
+  const passMatch = passOk ? playingMatchOf(p, passOk.who.player_id) : null;
+  // 버튼은 '개인 링크 선수의 진행 중(playing) 경기'에만 보인다 → 시트는 진행 중 경기로만 열린다(최종 판정은 서버)
+  const resultButton = (m: PublicMatch) => (
+    <button type="button" className="fp-btn fp-btn--primary fp-btn--block" onClick={() => { if (m.status === 'playing') setSheet(m); }}>
+      경기 결과 입력 · 승리팀 대표
+    </button>
+  );
   return (
     <>
-      <section className="fp-card fp-card--top" aria-label="내 선수">
-        <div className="fp-sec"><small style={{ letterSpacing: '.18em' }} className="fp-num">MY PLAYER</small><small>이 기기에 기억 · 조회 전용</small></div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><PlayerName id={me.id} players={map} size={20} /><GroupChip g={me.group} /></div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="fp-btn fp-btn--sm" style={{ flex: 1 }} onClick={() => setPicking(true)}>선수 변경</button>
-          <button type="button" className="fp-btn fp-btn--sm" style={{ flex: 1 }} onClick={() => my.select(null)}>선택 초기화</button>
-        </div>
-      </section>
-
+      <PageTitle eyebrow="MY MATCH" title="내 경기" />
+      <PassPanel pass={pass} selectedId={me.id} />
       {nowM && (
         <section className="fp-now" aria-label="지금 경기 중">
           <div className="fp-sec"><h2 style={{ color: 'var(--fm-live)' }}>● NOW PLAYING · 지금 경기 중</h2>{el !== null && <small>경과 {el}분</small>}</div>
           <div className="fp-now-court"><small>COURT</small><b>{nowM.court ?? '—'}</b><span className="fp-muted">#{nowM.seq} · R{nowM.round}{nowM.group ? ` · ${nowM.group}조` : ''}</span></div>
           {roleLine(nowM)}
+          {passMatch && passMatch.id === nowM.id && resultButton(nowM)}
+        </section>
+      )}
+      {passMatch && (!nowM || passMatch.id !== nowM.id) && (
+        <section className="fp-now" aria-label="입력 권한 선수의 진행 중 경기">
+          <div className="fp-sec"><h2 style={{ color: 'var(--fm-live)' }}>● 결과 입력 대상 경기</h2><small>{passMatch.court !== null ? `${passMatch.court}번 코트` : ''}</small></div>
+          <span className="fp-muted">#{passMatch.seq} · R{passMatch.round}{passMatch.group ? ` · ${passMatch.group}조` : ''} — 입력 권한 선수의 진행 중 경기입니다.</span>
+          {resultButton(passMatch)}
         </section>
       )}
       {view.next && (
         <section className="fp-next" aria-label="다음 경기">
-          <div className="fp-sec"><h2 style={{ color: 'var(--fm-gold)' }}>UP NEXT · 다음 경기</h2><small>코트 배정 전</small></div>
+          <div className="fp-sec"><h2 style={{ color: 'var(--fm-primary)' }}>UP NEXT · 다음 경기</h2><small>코트 배정 전</small></div>
           <span className="fp-muted">#{view.next.seq} · R{view.next.round}{view.next.group ? ` · ${view.next.group}조` : ''} · 대기 중 — 배정되면 코트 번호가 표시됩니다.</span>
           {roleLine(view.next)}
         </section>
@@ -129,6 +144,20 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
       {!nowM && !view.next && view.counts.total > 0 && (
         <p className="fp-alert fp-alert--info">남은 경기가 없습니다. 모든 경기를 마쳤습니다 — 결과는 아래 일정과 순위에서 볼 수 있습니다.</p>
       )}
+
+      <section className="fp-card" aria-label="내 선수" style={{ padding: '10px 14px', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+            <small className="fp-num" style={{ letterSpacing: '.16em', color: 'var(--fm-text-4)', fontWeight: 800, fontSize: 11 }}>MY PLAYER</small>
+            <PlayerName id={me.id} players={map} size={17} /><GroupChip g={me.group} />
+          </div>
+          <div style={{ display: 'flex', gap: 2, flex: 'none' }}>
+            <button type="button" className="fp-btn fp-btn--ghost" onClick={() => setPicking(true)}>변경</button>
+            <button type="button" className="fp-btn fp-btn--ghost" style={{ color: 'var(--fm-text-4)' }} onClick={() => my.select(null)}>초기화</button>
+          </div>
+        </div>
+        <p className="fp-muted" style={{ fontSize: 12 }}>이 기기에만 기억 · 조회 전용(선수 선택은 결과 입력 권한이 아닙니다)</p>
+      </section>
 
       <section className="fp-card" aria-label="내 기록">
         <div className="fp-sec"><h2>MY STATS</h2><Link href={`${base}/results`} className="fp-muted" style={{ fontSize: 12, fontWeight: 800 }}>순위 보기 ›</Link></div>
@@ -153,6 +182,9 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
           <MatchCard key={m.id} m={m} players={map} meId={me.id} tone={view.next && m.id === view.next.id ? 'next' : undefined} />
         ))}
       </section>
+      {sheet && passOk && (
+        <ResultSheet p={p} pass={passOk} match={sheet} onClose={() => setSheet(null)} />
+      )}
     </>
   );
 }
