@@ -8,7 +8,7 @@ import Link from 'next/link';
 import type { PublicEventPayload } from '@/lib/friendship/types';
 import { formatSeoulTime } from '@/lib/friendship/eventRules';
 import {
-  eventGroups, formatEventDate, homeCtas, isFinalStatus, matchCounts, playerCounts, playerMap, topThree, type HomeCta, type PublicStatus,
+  eventGroups, formatEventDate, isFinalStatus, matchCounts, playerCounts, playerMap, topThree, type PublicStatus,
 } from '@/lib/friendship/publicModel';
 import { basePath, clubLogo, orderedClubs, PlayerName } from './PublicKit';
 import { ClubScoreCard } from './ClubScoreCard';
@@ -16,14 +16,7 @@ import { ClubScoreCard } from './ClubScoreCard';
 import ShareLinks from './ShareLinks';
 import SignatureIntro from './SignatureIntro';
 import PoweredByTeyeon from './PoweredByTeyeon';
-const CTA: Record<HomeCta, { path: string; label: string; sub: string }> = {
-  players: { path: '/players', label: 'PLAYERS', sub: '선수 명단' },
-  draw: { path: '/draw', label: 'DRAW', sub: '전체 대진표' },
-  my: { path: '/my', label: 'MY MATCH', sub: '내 경기 찾기' },
-  live: { path: '/live', label: 'LIVE COURT', sub: '실시간 코트' },
-  ranking: { path: '/results', label: 'RANKING', sub: '전체 · 그룹 순위' },
-  final: { path: '/results?tab=final', label: 'FINAL RESULTS', sub: '최종 결과' },
-};
+// F11 HOME — MY MATCH 대표 배너 · 진행 현황 · 참가 인원(선수 명단 진입) · 공유. LIVE · 대진표 · 순위는 하단 메뉴로만(중복 바로가기 제거).
 
 export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: string }) {
   const e = p.event;
@@ -35,13 +28,12 @@ export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: str
   const date = formatEventDate(e.event_date);
   const time = formatSeoulTime(e.starts_at ?? null);
   const base = basePath(slug);
-  const ctas = homeCtas(st, p.matches.length > 0);
   const players = playerMap(p);
   const top = isFinalStatus(st) ? topThree(p.ranking.all) : [];
   return (
     <>
       <SignatureIntro p={p} />
-      <section className="fp-card fp-card--top" aria-label="행사">
+      <section className="fp-card fp-card--top fp-hero" aria-label="행사">
         {clubs.length >= 2 && (
           <div className="fp-logos">
             {clubs.slice(0, 2).map((c, i) => (
@@ -52,27 +44,20 @@ export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: str
             ))}
           </div>
         )}
-        <p className="fp-eyebrow" style={{ textAlign: 'center' }}>{clubs.map((c) => c.short_name || c.code).join(' × ')}</p>
-        <h1 className="fp-h1" style={{ textAlign: 'center' }}>{e.title}</h1>
+        <p className="fp-eyebrow">{clubs.map((c) => c.short_name || c.code).join(' × ')}</p>
+        <h1 className="fp-h1">{e.title}</h1>
         <p className="fp-slogan">TWO CLUBS. ONE COURT.</p>
+        <p className="fp-muted" style={{ fontWeight: 800, color: 'var(--fm-text-2)' }}>
+          {date ?? '날짜 미정'}{time ? ` ${time}` : ''} · {e.venue || '장소 미정'}
+        </p>
       </section>
 
-      <section className="fp-info" aria-label="행사 정보">
-        <div><small>DATE · TIME</small><b>{date ?? '날짜 미정'}{time ? ` ${time}` : ''}</b></div>
-        <div><small>VENUE · 장소</small><b>{e.venue || '장소 미정'}</b></div>
-        <div>
-          <small>PLAYERS · 참가</small>
-          <b className="fp-num" style={{ fontSize: 22 }}>{pc.total}명</b>
-          <span className="fp-muted" style={{ fontSize: 12 }}>
-            {clubs.map((c) => `${c.short_name || c.code} ${pc.byClub[c.code] ?? 0}`).join(' · ')}
-          </span>
-        </div>
-        <div>
-          <small>COURTS · 코트</small>
-          <b className="fp-num" style={{ fontSize: 22 }}>{p.courts.length}면</b>
-          <span className="fp-muted" style={{ fontSize: 12 }}>{e.ops_mode === 'split' && groups.length ? `그룹별 운영 · ${groups.map((g) => `${g}조`).join(' · ')}` : '통합 운영'}</span>
-        </div>
-      </section>
+      <Link href={`${base}/my`} className="fp-mycta" aria-label="MY MATCH 내 경기 보기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4.4 4.2-6.5 8-6.5s7 2.1 8 6.5" /></svg>
+        <span><b>MY MATCH</b><span>{st === 'live' ? '내 코트 · 파트너 · 상대 · 다음 경기' : isFinalStatus(st) ? '내 경기 기록 · 승패 · 순위' : '내 이름을 선택하고 내 경기 확인'}</span></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+      </Link>
+
 
       {st === 'roster' && <p className="fp-alert fp-alert--info">선수 명단이 공개되었습니다. 대진표는 준비 중입니다 — 공개되면 이 화면에서 바로 볼 수 있습니다.</p>}
       {st === 'draw' && (
@@ -93,7 +78,7 @@ export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: str
       )}
       {isFinalStatus(st) && (
         <section className="fp-card fp-card--top" aria-label="경기 종료">
-          <div className="fp-sec"><h2>{st === 'archived' ? '기록 보관된 교류전' : '모든 경기가 끝났습니다'}</h2><small>완료 {mc.complete}경기</small></div>
+          <div className="fp-sec"><h2>{st === 'archived' ? '기록 보관된 교류전' : '모든 경기가 끝났습니다'}</h2><small>완료 {mc.complete}경기 · <Link href={`${base}/results?tab=final`} className="fp-sec-link">최종 결과 ›</Link></small></div>
           <p className="fp-muted">{clubs.map((c) => c.name).join(' · ')} 두 클럽 모두 수고 많으셨습니다. 함께해 주셔서 감사합니다.</p>
           {top.length > 0 && (
             <div className="fp-top">
@@ -105,14 +90,21 @@ export default function HomeView({ p, slug }: { p: PublicEventPayload; slug: str
         </section>
       )}
 
-      <nav className="fp-ctas" aria-label="바로 가기">
-        {ctas.map((k, i) => (
-          <Link key={k} href={base + CTA[k].path} className={`fp-btn${i === 0 ? ' fp-btn--gold' : ''}`}>
-            <span className="fp-num" style={{ letterSpacing: '.12em' }}>{CTA[k].label}</span>
-            <small>{CTA[k].sub}</small>
-          </Link>
-        ))}
-      </nav>
+      <section className="fp-info" aria-label="행사 정보">
+        <Link href={`${base}/players`} className="fp-info-link" aria-label={`선수 명단 보기 · 참가 ${pc.total}명`}>
+          <small>PLAYERS · 참가</small>
+          <b className="fp-num" style={{ fontSize: 22 }}>{pc.total}명</b>
+          <span className="fp-muted" style={{ fontSize: 12 }}>
+            {clubs.map((c) => `${c.short_name || c.code} ${pc.byClub[c.code] ?? 0}`).join(' · ')}
+          </span>
+          <span className="fp-info-more">선수 명단 보기 ›</span>
+        </Link>
+        <div>
+          <small>COURTS · 코트</small>
+          <b className="fp-num" style={{ fontSize: 22 }}>{p.courts.length}면</b>
+          <span className="fp-muted" style={{ fontSize: 12 }}>{e.ops_mode === 'split' && groups.length ? `그룹별 운영 · ${groups.map((g) => `${g}조`).join(' · ')}` : '통합 운영'}</span>
+        </div>
+      </section>
 
       <ClubScoreCard p={p} />
       {e.rules_text && (

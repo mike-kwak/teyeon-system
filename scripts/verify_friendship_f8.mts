@@ -46,7 +46,8 @@ S('A. 전광판 테마');
   check('밝은 바탕 MINAMZ 이름색 대비 강화(#9A3E0B) · 배지 테두리형(이름보다 약하게)', /mz: '#9A3E0B'/.test(theme) && /badgeSolid: false/.test(theme) && /t.club.badgeSolid/.test(parts));
   check('?theme 파싱: light · dark 만 · 그 밖은 기본', /v === 'light' \|\| v === 'dark' \? v : fallback/.test(theme));
   check('관리자 설정에 테마 선택 없음(영구 사용자 설정 아님)', !/theme/i.test(code(src('components/friendship/admin/DisplaySettingsView.tsx'))));
-  check('MINAMZ 이름색 톤다운(형광 #FFA36B 제거 → #F0985F) · 공개 모바일도 같은 값', !/#FFA36B/i.test(theme + parts) && /--fm-mz-name:#F0985F/.test(src('components/friendship/public/publicStyles.ts')));
+  // F11(12-09): 공개 모바일은 Premium Light 로 전환 → 흰 바탕 대비용 진한 번트 오렌지(#B4460F). 전광판(어두운 테마) 값은 그대로.
+  check('MINAMZ 이름색 톤다운(형광 #FFA36B 제거) · 공개 모바일(F11 Light)은 흰 바탕 대비 #B4460F', !/#FFA36B/i.test(theme + parts) && /--fm-mz-name:#B4460F/.test(src('components/friendship/public/publicStyles.ts')));
   const grp = /group: \{ bg: '[^']*', ink: '([^']+)', border: '([^']+)' \}/g;
   const groupColors = Array.from(theme.matchAll(grp)).flatMap((m) => [m[1], m[2]]);
   check('A/B조 라벨 = 회색 계열(클럽 파랑 · 주황 아님)', groupColors.length === 4 && groupColors.every((c) => !/#(1747C8|1D4ED8|8DB0FF|2F63D6|9A3E0B|B0480F|F0985F|B9501C|C24E19)/i.test(c)), groupColors);

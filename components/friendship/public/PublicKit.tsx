@@ -6,13 +6,14 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { PublicClub, PublicEventPayload, PublicMatch } from '@/lib/friendship/types';
 import {
   clubBadge, clubSide, PUBLIC_STATUS_LABEL, sideOf, starText, winnerTeam, type PlayerMap, type PublicStatus,
 } from '@/lib/friendship/publicModel';
 import { usePublicEvent } from './PublicContext';
 import { FP_CSS } from './publicStyles';
+import { backAction, readNavStack } from '@/lib/friendship/publicNav';
 
 export const STATIC_LOGO: Record<'ty' | 'mz', string> = {
   ty: '/logos/teyeon-logo-transparent-512.png',
@@ -93,6 +94,33 @@ export function MatchCard({ m, players, meId, tone, extra }: {
   );
 }
 
+/** 작은 뒤로가기 — 교류전 안에서 왔으면 직전 화면(브라우저 뒤로 · URL 상태 그대로), 외부 직접 진입이면 교류전 HOME. */
+export function BackButton() {
+  const { slug } = usePublicEvent();
+  const router = useRouter();
+  const pathname = usePathname() || '';
+  const home = basePath(slug);
+  const onClick = () => {
+    if (backAction(readNavStack(slug), pathname, home) === 'back') router.back();
+    else router.push(home);
+  };
+  return (
+    <button type="button" className="fp-back" onClick={onClick} aria-label="이전 화면으로">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+    </button>
+  );
+}
+
+/** 화면 제목(HOME 제외) — 왼쪽 뒤로가기 + eyebrow · 제목. */
+export function PageTitle({ eyebrow, title }: { eyebrow: React.ReactNode; title: React.ReactNode }) {
+  return (
+    <div className="fp-ptitle">
+      <BackButton />
+      <div><p className="fp-eyebrow">{eyebrow}</p><h1 className="fp-h1">{title}</h1></div>
+    </div>
+  );
+}
+
 export function Empty({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="fp-card fp-empty" role="status">
@@ -115,10 +143,11 @@ export function Seg<T extends string>({ value, options, onChange, label }: {
 
 // ─── 셸 ─────────────────────────────────────────────────────────────────────
 const NAV: Array<{ key: string; path: string; label: string; d: React.ReactNode }> = [
-  { key: 'players', path: '/players', label: '선수', d: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5c2.4.3 4 1.9 4.5 4.5" /></> },
-  { key: 'draw', path: '/draw', label: '대진표', d: <><rect x="3" y="4" width="18" height="16" /><path d="M3 9h18M3 14.5h18M9 4v16" /></> },
+  // F11: 경기 당일 사용 순서 — 홈 · 내 경기 · LIVE · 대진표 · 순위. 선수 명단은 HOME 바로가기 · MY MATCH 선택 화면에서 연결.
+  { key: 'home', path: '', label: '홈', d: <><path d="M3 11l9-7 9 7" /><path d="M5.5 9.5V20h13V9.5" /></> },
   { key: 'my', path: '/my', label: '내 경기', d: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4.4 4.2-6.5 8-6.5s7 2.1 8 6.5" /></> },
   { key: 'live', path: '/live', label: 'LIVE', d: <><circle cx="12" cy="12" r="2.6" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></> },
+  { key: 'draw', path: '/draw', label: '대진표', d: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14.5h18M9 4v16" /></> },
   { key: 'results', path: '/results', label: '순위', d: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" /></> },
 ];
 
@@ -178,7 +207,7 @@ function Nav({ slug }: { slug: string }) {
     <nav className="fp-nav" aria-label="교류전 메뉴">
       {NAV.map((n) => {
         const href = base + n.path;
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active = n.path === '' ? pathname === base || pathname === `${base}/` : pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link key={n.key} href={href} aria-current={active ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{n.d}</svg>

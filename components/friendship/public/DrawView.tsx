@@ -7,7 +7,7 @@ import React from 'react';
 import Link from 'next/link';
 import type { PublicEventPayload } from '@/lib/friendship/types';
 import { eventGroups, involves, matchCounts, playerMap, roundsOf } from '@/lib/friendship/publicModel';
-import { basePath, Empty, MatchCard, PlayerName, Seg } from './PublicKit';
+import { basePath, PageTitle, Empty, MatchCard, PlayerName, Seg } from './PublicKit';
 import { useMyPlayer } from './useMyPlayer';
 
 export default function DrawView({ p, slug }: { p: PublicEventPayload; slug: string }) {
@@ -21,7 +21,7 @@ export default function DrawView({ p, slug }: { p: PublicEventPayload; slug: str
   const rounds = roundsOf(onlyMine ? p.matches.filter((m) => involves(m, my.playerId!)) : p.matches, group);
   return (
     <>
-      <div><p className="fp-eyebrow">DRAW</p><h1 className="fp-h1">대진표</h1></div>
+      <PageTitle eyebrow="DRAW" title="대진표" />
       {p.matches.length === 0 ? (
         <Empty title="대진표를 준비하고 있습니다">대진이 공개되면 라운드별 경기가 여기에 표시됩니다.</Empty>
       ) : (

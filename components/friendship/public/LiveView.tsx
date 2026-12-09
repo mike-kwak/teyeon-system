@@ -11,7 +11,7 @@ import {
   courtCards, elapsedMinutes, eventGroups, formatEventDate, isFinalStatus, matchCounts, playerMap, recentComplete, upNext, winnerTeam,
 } from '@/lib/friendship/publicModel';
 import { formatSeoulTime } from '@/lib/friendship/eventRules';
-import { basePath, Empty, GroupChip, MatchCard, PlayerName, Seg } from './PublicKit';
+import { basePath, PageTitle, Empty, GroupChip, MatchCard, PlayerName, Seg } from './PublicKit';
 import { ClubScoreCard } from './ClubScoreCard';
 import { useMyPlayer } from './useMyPlayer';
 
@@ -39,7 +39,7 @@ export default function LiveView({ p, slug }: { p: PublicEventPayload; slug: str
   const time = formatSeoulTime(p.event.starts_at ?? null);
   return (
     <>
-      <div><p className="fp-eyebrow">LIVE COURT</p><h1 className="fp-h1">실시간 코트</h1></div>
+      <PageTitle eyebrow="LIVE COURT" title="실시간 코트" />
       {isFinalStatus(st) && (
         <p className="fp-alert fp-alert--info">경기가 모두 끝났습니다. <Link href={`${basePath(slug)}/results?tab=final`} style={{ textDecoration: 'underline' }}>최종 결과 보기</Link></p>
       )}

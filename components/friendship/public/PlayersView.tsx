@@ -7,7 +7,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import type { PublicEventPayload } from '@/lib/friendship/types';
 import { eventGroups, playerCounts, playerMap, searchPlayers } from '@/lib/friendship/publicModel';
-import { basePath, Empty, GroupChip, orderedClubs, PlayerName, Seg } from './PublicKit';
+import { basePath, PageTitle, Empty, GroupChip, orderedClubs, PlayerName, Seg } from './PublicKit';
 import { useMyPlayer } from './useMyPlayer';
 
 export default function PlayersView({ p, slug }: { p: PublicEventPayload; slug: string }) {
@@ -27,7 +27,7 @@ export default function PlayersView({ p, slug }: { p: PublicEventPayload; slug: 
   };
   return (
     <>
-      <div><p className="fp-eyebrow">PLAYERS</p><h1 className="fp-h1">선수 명단</h1></div>
+      <PageTitle eyebrow="PLAYERS" title="선수 명단" />
       {p.players.length === 0 ? (
         <Empty title="선수 명단을 준비하고 있습니다">명단이 공개되면 여기에 표시됩니다.</Empty>
       ) : (

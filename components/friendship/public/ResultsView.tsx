@@ -11,7 +11,7 @@ import Link from 'next/link';
 import type { PublicEventPayload } from '@/lib/friendship/types';
 import { availableRankingScopes, selectPublicRanking } from '@/lib/friendship/ranking';
 import { isFinalStatus, matchCounts, playerCounts, playerMap, topThree } from '@/lib/friendship/publicModel';
-import { basePath, clubLogo, Empty, GroupChip, MatchCard, orderedClubs, PlayerName, Seg } from './PublicKit';
+import { basePath, PageTitle, clubLogo, Empty, GroupChip, MatchCard, orderedClubs, PlayerName, Seg } from './PublicKit';
 import { ClubScoreCard } from './ClubScoreCard';
 import { useMyPlayer } from './useMyPlayer';
 
@@ -35,7 +35,7 @@ export default function ResultsView({ p, slug }: { p: PublicEventPayload; slug: 
   };
   return (
     <>
-      <div><p className="fp-eyebrow">{tab === 'final' ? 'FINAL RESULTS' : 'RANKING'}</p><h1 className="fp-h1">{tab === 'final' ? '최종 결과' : '개인 순위'}</h1></div>
+      <PageTitle eyebrow={tab === 'final' ? 'FINAL RESULTS' : 'RANKING'} title={tab === 'final' ? '최종 결과' : '개인 순위'} />
       <Seg label="결과 보기" value={tab} onChange={changeTab} options={[{ v: 'ranking', label: '순위' }, { v: 'final', label: '최종 결과' }]} />
       {tab === 'ranking' ? <RankingPanel p={p} /> : <FinalPanel p={p} slug={slug} />}
     </>
@@ -144,10 +144,6 @@ function FinalPanel({ p, slug }: { p: PublicEventPayload; slug: string }) {
       })}
       <ResultShare p={p} />
       <ShareLinks p={p} slug={slug} kinds={['results', 'home']} title="공식 결과 링크 공유" />
-      <div className="fp-ctas">
-        <Link href={`${base}/my`} className="fp-btn fp-btn--gold"><span>MY MATCH</span><small>내 경기 결과</small></Link>
-        <Link href={`${base}/draw`} className="fp-btn"><span>DRAW</span><small>전체 대진표</small></Link>
-      </div>
       <details className="fp-card">
         <summary style={{ cursor: 'pointer', fontWeight: 900, minHeight: 32 }}>전체 경기 결과 {results.length}경기</summary>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
