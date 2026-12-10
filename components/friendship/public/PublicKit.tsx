@@ -14,6 +14,7 @@ import {
 import { usePublicEvent } from './PublicContext';
 import { FP_CSS } from './publicStyles';
 import { backAction, readNavStack } from '@/lib/friendship/publicNav';
+import { outOfScopeLinkProps, useStandaloneApp } from './useStandaloneApp';
 
 export const STATIC_LOGO: Record<'ty' | 'mz', string> = {
   ty: '/logos/teyeon-logo-transparent-512.png',
@@ -222,12 +223,14 @@ function Nav({ slug }: { slug: string }) {
 /** 공개 페이지 틀 — 데이터 상태(로딩 · 없음 · 오류)를 여기서 처리하고, 준비되면 children(payload) 을 그린다. */
 export function PublicPage({ children }: { children: (p: PublicEventPayload) => React.ReactNode }) {
   const { slug, phase, payload, error, reload } = usePublicEvent();
+  // F15.1 — 홈 화면 앱에서 '/' 는 앱 scope 밖 → 새 창으로 연다(일반 브라우저는 기존처럼 같은 탭).
+  const standalone = useStandaloneApp();
   let body: React.ReactNode;
   if (phase === 'loading') {
     body = <><div className="fp-skel" aria-label="불러오는 중" /><div className="fp-skel" /><div className="fp-skel" /></>;
   } else if (phase === 'missing') {
     body = (
-      <Empty title="공개된 교류전을 찾을 수 없습니다" action={<Link className="fp-btn fp-btn--sm" href="/">TEYEON 홈으로</Link>}>
+      <Empty title="공개된 교류전을 찾을 수 없습니다" action={<Link className="fp-btn fp-btn--sm" href="/" {...outOfScopeLinkProps(standalone)}>TEYEON 홈으로</Link>}>
         주소가 맞는지 확인해 주세요. 아직 공개 전이거나 없는 행사일 수 있습니다.
       </Empty>
     );

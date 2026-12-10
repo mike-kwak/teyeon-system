@@ -9,16 +9,19 @@
 import React from 'react';
 import Link from 'next/link';
 import { getTeyeonInstagramUrl } from '@/lib/publicClubService';
+import { outOfScopeLinkProps, useStandaloneApp } from './useStandaloneApp';
 
 export default function PoweredByTeyeon() {
   const ig = getTeyeonInstagramUrl();
+  // F15.1 — 홈 화면 앱에서는 /club 이 앱 scope 밖 → 새 창으로(앱은 교류전에 그대로 남는다). 일반 브라우저는 기존처럼 같은 탭.
+  const standalone = useStandaloneApp();
   return (
     <aside className="fp-pw" aria-label="POWERED BY TEYEON SYSTEM" data-powered-by="teyeon">
       <p className="fp-pw-e fp-num">POWERED BY</p>
       <p className="fp-pw-t fp-num">TEYEON SYSTEM</p>
       <p className="fp-pw-d">테니스의 즐거움을 기술로 연결합니다.</p>
       <div className="fp-pw-a">
-        <Link href="/club" data-powered-link="club">TEYEON 클럽 둘러보기</Link>
+        <Link href="/club" data-powered-link="club" {...outOfScopeLinkProps(standalone)}>TEYEON 클럽 둘러보기</Link>
         {ig && <a href={ig} target="_blank" rel="noopener noreferrer" data-powered-link="instagram">공식 인스타그램</a>}
       </div>
     </aside>

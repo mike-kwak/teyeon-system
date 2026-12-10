@@ -119,6 +119,12 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
     <>
       <PageTitle eyebrow="MY MATCH" title="내 경기" />
       <PassPanel pass={pass} selectedId={me.id} />
+      {/* F15.1 — 개인 링크가 없는 이 기기(관람 · 홈 화면 앱 등)에 간단한 안내만(팝업 · 강제 인증 없음). 대진 공개 ~ 진행 중에만. */}
+      {pass.state.kind === 'none' && (p.event.status === 'draw' || p.event.status === 'live') && (
+        <p className="fp-muted" style={{ fontSize: 12 }} data-pass-hint="none">
+          경기 결과를 입력하려면 개인 전용 링크를 이용해 주세요. 직접 입력이 어려운 경우 운영진에게 알려주세요.
+        </p>
+      )}
       {nowM && (
         <section className="fp-now" aria-label="지금 경기 중">
           <div className="fp-sec"><h2 style={{ color: 'var(--fm-live)' }}>● NOW PLAYING · 지금 경기 중</h2>{el !== null && <small>경과 {el}분</small>}</div>

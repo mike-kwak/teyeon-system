@@ -1,4 +1,7 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import {
+  FRIENDSHIP_PWA_ICONS, FRIENDSHIP_PWA_SHORT_NAME, FRIENDSHIP_PWA_THEME, friendshipManifestPath, isFriendshipSlug,
+} from '@/lib/friendship/pwaManifest';
 import { Barlow_Condensed, Noto_Sans_KR } from 'next/font/google';
 import PublicProviderClient from '@/components/friendship/public/PublicProviderClient';
 
@@ -17,10 +20,43 @@ const fmKorean = Noto_Sans_KR({ variable: '--font-fm-kr', subsets: ['latin'], we
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export const metadata: Metadata = {
+const BASE_METADATA: Metadata = {
   title: 'FRIENDSHIP MATCH · 클럽 교류전',
   description: 'TEYEON × MINAMZ 클럽 교류전 — 선수 명단 · 대진표 · 내 경기 · 실시간 코트 · 순위',
   robots: { index: false, follow: false },
+};
+
+/**
+ * F15.1 독립 PWA — 루트(TEYEON) manifest · 홈 화면 메타를 이 행사 것으로 덮어쓴다(Next metadata 는 키 단위 교체).
+ *   · manifest = 행사별 Route(id · start_url · scope = 행사 HOME). 루트 public/manifest.json 은 그대로.
+ *   · icons 를 덮지 않으면 iOS 가 루트 apple-touch-icon(TEYEON)을 쓴다 → apple 만 교류전 것, 탭 favicon 은 루트와 같게 유지.
+ *   · 상태 표시줄 = default(밝은 화면 · 내용이 상태 표시줄 밑으로 들어가지 않음).
+ *   · slug 형식이 아니면 PWA 메타를 붙이지 않는다(공개 화면은 '찾을 수 없음').
+ */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug: raw } = await params;
+  let slug = raw;
+  try { slug = decodeURIComponent(raw); } catch { /* noop */ }
+  if (!isFriendshipSlug(slug)) return BASE_METADATA;
+  return {
+    ...BASE_METADATA,
+    manifest: friendshipManifestPath(slug),
+    appleWebApp: { capable: true, title: FRIENDSHIP_PWA_SHORT_NAME, statusBarStyle: 'default' },
+    icons: {
+      icon: [
+        { url: '/favicon.ico', sizes: 'any' },
+        { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+        { url: '/favicon.png', sizes: '96x96', type: 'image/png' },
+      ],
+      apple: [{ url: FRIENDSHIP_PWA_ICONS.apple180, sizes: '180x180', type: 'image/png' }],
+      shortcut: '/favicon.ico',
+    },
+  };
+}
+
+/** 루트 viewport(폭 · 확대 금지)는 그대로 두고 상태 표시줄 · 주소창 색만 교류전 배경으로. */
+export const viewport: Viewport = {
+  themeColor: FRIENDSHIP_PWA_THEME,
 };
 
 export default async function FriendshipPublicLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
