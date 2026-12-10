@@ -32,6 +32,9 @@ export default function PlayersView({ p, slug }: { p: PublicEventPayload; slug: 
         <Empty title="선수 명단을 준비하고 있습니다">명단이 공개되면 여기에 표시됩니다.</Empty>
       ) : (
         <>
+          <div className="fp-legend" aria-label="등급 범례: 별 1개 입상자, 별 2개 오픈부">
+            <span><b aria-hidden="true">★</b>입상자</span><i aria-hidden="true" /><span><b aria-hidden="true">★★</b>오픈부</span>
+          </div>
           <div className="fp-kpi" aria-label="참가 인원">
             <div><b>{pc.total}</b><span>전체</span></div>
             {clubs.slice(0, 2).map((c) => <div key={c.code}><b>{pc.byClub[c.code] ?? 0}</b><span>{c.short_name || c.name}</span></div>)}

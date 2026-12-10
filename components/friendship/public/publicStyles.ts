@@ -55,6 +55,8 @@ export const FP_CSS = `
 .fp-kpi > div{background:var(--fm-navy-2);border:1px solid var(--fm-line-soft);border-radius:var(--fm-r-s);padding:10px 10px;display:flex;flex-direction:column;gap:2px;min-width:0;align-items:flex-start}
 .fp-kpi b{font-family:var(--fm-num);font-size:26px;font-weight:800;line-height:1.05}
 .fp-kpi span{font-size:12px;font-weight:800;color:var(--fm-text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fp-legend{display:flex;align-items:center;justify-content:center;gap:10px;min-height:34px;padding:6px 12px;border:1px solid var(--fm-line-soft);border-radius:var(--fm-r-s);background:#FFFFFF;font-size:13px;font-weight:800;color:var(--fm-text-2);white-space:nowrap}
+.fp-legend span{display:inline-flex;align-items:center;gap:4px} .fp-legend b{color:#B7791F;letter-spacing:-.05em} .fp-legend i{width:1px;height:14px;background:var(--fm-line-strong)}
 .fp-prog{height:8px;border-radius:999px;background:var(--fm-line-soft);overflow:hidden} .fp-prog i{display:block;height:100%;border-radius:999px;background:var(--fm-live)}
 .fp-btn{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:var(--fm-r-s);font-size:15px;font-weight:900;border:1px solid var(--fm-line-strong);background:#FFFFFF;color:var(--fm-text);text-align:center;line-height:1.25}
 .fp-btn--gold,.fp-btn--primary{background:linear-gradient(90deg,var(--fm-primary) 0%,var(--fm-primary-2) 100%);border-color:transparent;color:#FFFFFF;box-shadow:0 10px 22px rgba(37,99,235,.20)}
