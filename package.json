@@ -4,8 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/patch-next-font-google-loader.mjs && next build",
     "start": "next start",
+    "postinstall": "node scripts/patch-next-font-google-loader.mjs",
     "lint": "eslint"
   },
   "dependencies": {
