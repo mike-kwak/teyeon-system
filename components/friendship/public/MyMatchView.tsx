@@ -43,6 +43,12 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
       const id = new URLSearchParams(window.location.search).get('p');
       const ok = resolveStoredPlayer(id, playersRef.current);
       if (ok) my.select(ok);
+      // F18.3 — 한 번 기억한 뒤 주소에서 ?p= 를 지운다(새로고침 때 다시 적용돼 '변경 · 해제'가 되돌아가지 않게).
+      if (id !== null) {
+        const u = new URL(window.location.href);
+        u.searchParams.delete('p');
+        window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+      }
     } catch { /* noop */ }
     // 최초 1회만
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,13 +57,23 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
   if (!my.loaded) return <div className="fp-skel" aria-label="불러오는 중" />;
 
   const view = my.playerId ? myMatchView(p, my.playerId) : null;
+  const changing = picking && !!view;   // F18.3 — 이미 선택한 선수가 있는 상태에서 '선수 변경'
   if (!view || picking) {
     const dup = duplicateNameIds(p.players);
     const list = searchPlayers(p.players, q);
     const clubs = orderedClubs(p.clubs);
     return (
       <>
-        <PageTitle eyebrow="MY MATCH" title="내 이름을 선택하세요" />
+        <PageTitle eyebrow="MY MATCH" title={changing ? '선수 변경' : '내 이름을 선택하세요'} />
+        {changing && view && (
+          <div className="fp-card" data-my-changing style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px 10px 14px' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+              <small style={{ color: 'var(--fm-text-4)', fontWeight: 800, fontSize: 12 }}>현재</small>
+              <PlayerName id={view.player.id} players={map} /><GroupChip g={view.player.group} />
+            </span>
+            <button type="button" className="fp-btn fp-btn--sm" style={{ minHeight: 44, flex: 'none' }} onClick={() => { setPicking(false); setQ(''); }} data-my-cancel>취소</button>
+          </div>
+        )}
         <PassPanel pass={pass} selectedId={my.playerId} />
         <p className="fp-muted">로그인 없이 참가 명단에서 선택합니다 · 조회 전용 · 선택은 이 기기에만 기억됩니다.</p>
         {my.stale && !picking && <p className="fp-alert">이 기기에 기억된 선수가 지금 명단에 없습니다. 다시 선택해 주세요.</p>}
@@ -85,7 +101,7 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
                 })}
               </div>
             )}
-            {picking && <button type="button" className="fp-btn fp-btn--block" onClick={() => setPicking(false)}>취소</button>}
+            {changing && <button type="button" className="fp-btn fp-btn--block" onClick={() => { setPicking(false); setQ(''); }}>취소</button>}
           </>
         )}
       </>
@@ -118,6 +134,27 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
   return (
     <>
       <PageTitle eyebrow="MY MATCH" title="내 경기" />
+      <section className="fp-card" aria-label="내 선수" data-my-player style={{ padding: '12px 12px 12px 14px', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minWidth: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <small className="fp-num" style={{ letterSpacing: '.16em', color: 'var(--fm-text-4)', fontWeight: 800, fontSize: 11 }}>MY PLAYER</small>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+              <PlayerName id={me.id} players={map} size={19} /><GroupChip g={me.group} />
+            </span>
+          </div>
+          <button type="button" data-my-clear aria-label="선수 선택 해제" title="선택 해제"
+            onClick={() => { my.select(null); setPicking(false); setQ(''); }}
+            style={{ width: 44, height: 44, flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, border: '1px solid var(--fm-line-strong)', background: '#FFFFFF', color: 'var(--fm-text-3)' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <button type="button" className="fp-btn fp-btn--block" data-my-change style={{ minHeight: 44, fontSize: 14, color: 'var(--fm-primary)' }}
+          onClick={() => { setPicking(true); setQ(''); try { window.scrollTo({ top: 0 }); } catch { /* noop */ } }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
+          선수 변경
+        </button>
+        <p className="fp-muted" style={{ fontSize: 12 }}>이 기기에만 기억 · 조회 전용(선수 선택은 결과 입력 권한이 아닙니다)</p>
+      </section>
       <PassPanel pass={pass} selectedId={me.id} />
       {/* F15.1 — 개인 링크가 없는 이 기기(관람 · 홈 화면 앱 등)에 간단한 안내만(팝업 · 강제 인증 없음). 대진 공개 ~ 진행 중에만. */}
       {pass.state.kind === 'none' && (p.event.status === 'draw' || p.event.status === 'live') && (
@@ -150,20 +187,6 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
       {!nowM && !view.next && view.counts.total > 0 && (
         <p className="fp-alert fp-alert--info">남은 경기가 없습니다. 모든 경기를 마쳤습니다 — 결과는 아래 일정과 순위에서 볼 수 있습니다.</p>
       )}
-
-      <section className="fp-card" aria-label="내 선수" style={{ padding: '10px 14px', gap: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-            <small className="fp-num" style={{ letterSpacing: '.16em', color: 'var(--fm-text-4)', fontWeight: 800, fontSize: 11 }}>MY PLAYER</small>
-            <PlayerName id={me.id} players={map} size={17} /><GroupChip g={me.group} />
-          </div>
-          <div style={{ display: 'flex', gap: 2, flex: 'none' }}>
-            <button type="button" className="fp-btn fp-btn--ghost" onClick={() => setPicking(true)}>변경</button>
-            <button type="button" className="fp-btn fp-btn--ghost" style={{ color: 'var(--fm-text-4)' }} onClick={() => my.select(null)}>초기화</button>
-          </div>
-        </div>
-        <p className="fp-muted" style={{ fontSize: 12 }}>이 기기에만 기억 · 조회 전용(선수 선택은 결과 입력 권한이 아닙니다)</p>
-      </section>
 
       <section className="fp-card" aria-label="내 기록">
         <div className="fp-sec"><h2>MY STATS</h2><Link href={`${base}/results`} className="fp-muted" style={{ fontSize: 12, fontWeight: 800 }}>순위 보기 ›</Link></div>
