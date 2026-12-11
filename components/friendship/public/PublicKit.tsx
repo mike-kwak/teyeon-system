@@ -211,8 +211,10 @@ function Nav({ slug }: { slug: string }) {
         const active = n.path === '' ? pathname === base || pathname === `${base}/` : pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link key={n.key} href={href} aria-current={active ? 'page' : undefined}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{n.d}</svg>
-            <span>{n.label}</span>
+            <span className="fp-nav-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{n.d}</svg>
+            </span>
+            <span className="fp-nav-lb">{n.label}</span>
           </Link>
         );
       })}

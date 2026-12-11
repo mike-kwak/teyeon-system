@@ -180,11 +180,15 @@ export const FP_CSS = `
 .fp-rules{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:700;color:var(--fm-text-2);line-height:1.5}
 /* 하단 메뉴 */
 /* sticky 기준선은 스크롤 컨테이너 padding 안쪽 → 같은 값만큼 내려 화면 맨 아래에 붙인다(아래로 본문이 지나가는 띠 제거) · 불투명 배경 */
-.fp-nav{position:sticky;bottom:calc(-1 * var(--page-bottom-safe, 0px));z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#FFFFFF;border-top:1px solid var(--fm-line);box-shadow:0 -6px 18px rgba(15,45,85,.05);padding-bottom:env(safe-area-inset-bottom,0px)}
-.fp-nav a{min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:800;color:var(--fm-text-4);border-top:3px solid transparent;min-width:0}
-.fp-nav a[aria-current="page"]{color:var(--fm-primary);border-top-color:var(--fm-primary)}
-.fp-nav svg{width:22px;height:22px}
-.fp-nav span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* F21: 메뉴 높이 78px(+ 기기 safe-area 는 nav padding 으로 따로) · 아이콘 27px · 글씨 14~15px/700 · 비활성 진한 Slate · 활성 = 아이콘 뒤 연한 Blue pill + Blue 글씨 */
+.fp-nav{position:sticky;bottom:calc(-1 * var(--page-bottom-safe, 0px));z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#FFFFFF;border-top:1px solid var(--fm-line);box-shadow:0 -4px 16px rgba(15,45,85,.08);padding-bottom:env(safe-area-inset-bottom,0px)}
+.fp-nav a{min-height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px;font-size:14px;font-weight:700;line-height:1.15;color:var(--fm-text-3);min-width:0;-webkit-tap-highlight-color:transparent}
+.fp-nav a[aria-current="page"]{color:var(--fm-primary)}
+.fp-nav-ico{display:flex;align-items:center;justify-content:center;width:52px;height:34px;border-radius:999px;flex:none}
+.fp-nav a[aria-current="page"] .fp-nav-ico{background:#E6EFFE}
+.fp-nav svg{width:27px;height:27px}
+.fp-nav-lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media (min-width:360px){.fp-nav a{font-size:15px}}
 /* POWERED BY TEYEON SYSTEM — 경기 정보보다 낮은 우선순위(카드 · 그림자 없음) */
 .fp-pw{margin-top:10px;padding:16px 4px 4px;border-top:1px solid var(--fm-line);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .fp-pw-e{margin:0;font-size:11px;font-weight:800;letter-spacing:.24em;color:var(--fm-text-5)}
