@@ -64,7 +64,7 @@ S('A. 선수');
 {
   const p = payload();
   check('클럽 계열: TEYEON=ty · MINAMZ=mz · 그 밖 other', PM.clubSide('TEYEON') === 'ty' && PM.clubSide('minamz') === 'mz' && PM.clubSide('XYZ') === 'other');
-  check('배지 TY · MZ(색만으로 구분하지 않음)', PM.clubBadge('TEYEON') === 'TY' && PM.clubBadge('MINAMZ') === 'MZ' && PM.clubBadge('ABC') === 'AB');
+  check('배지 TY · MN(공식 약칭 · 색만으로 구분하지 않음)', PM.clubBadge('TEYEON') === 'TY' && PM.clubBadge('MINAMZ') === 'MN' && PM.clubBadge('ABC') === 'AB');
   check('별: ★★ · ★ · 없음(star_level 그대로)', PM.starText(2) === '★★' && PM.starText(1) === '★' && PM.starText(0) === '' && PM.starText(null) === '');
   check('이름 검색: 공백 · 대소문자 무시', PM.searchPlayers(p.players, '김하늘').length === 2 && PM.searchPlayers(p.players, '라비안').length === 1 && PM.searchPlayers(p.players, '').length === 16);
   check('동명이인(공백 차이 포함) 표시', PM.duplicateNameIds(p.players).has(P(10)) && PM.duplicateNameIds(p.players).has(P(11)) && !PM.duplicateNameIds(p.players).has(P(1)));

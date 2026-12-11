@@ -1,7 +1,7 @@
 // FRIENDSHIP 공개 참가자 화면 스타일 — TEYEON Native · Cool Premium Light(F11).
 //   기준: TEYEON KDK LIVE COURT 화면(배경 #F4F8FC · 흰 카드 · radius 14~18 · 남색 본문 #0F2747 · 옅은 파랑 경계 · 파란 주 버튼).
 //   .fp-root 아래에서만 적용(전역 CSS 변경 없음). 클래스 이름은 F5~F8 그대로(화면 구조 · 테스트 호환) — 색 · 여백 · 모서리만 바뀐다.
-//   클럽 색: TEYEON 파랑 · MINAMZ 번트 오렌지(흰 바탕 대비 4.5:1 이상 톤) · 클럽은 색 + 배지 글자(TY/MZ)로 함께 표시.
+//   클럽 색: TEYEON 파랑 · MINAMZ 번트 오렌지(흰 바탕 대비 4.5:1 이상 톤) · 클럽은 색 + 배지 글자(TY/MN)로 함께 표시.
 //   A/B조: 중립 회색 칩(클럽 색과 섞지 않음). LIVE = 초록. 금색은 순위 · 별 보조 강조에만.
 //   ⚠ TV 전광판(components/friendship/display)은 이 스타일을 쓰지 않는다(영향 없음).
 

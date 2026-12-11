@@ -27,11 +27,13 @@ export function clubSide(code: string | null | undefined): ClubSide {
   if (c === 'MINAMZ') return 'mz';
   return 'other';
 }
-/** 배지 글자 — 색만으로 소속을 구분하지 않는다(Handoff 03). */
+/** 배지 글자(공식 약칭) — 색만으로 소속을 구분하지 않는다(Handoff 03).
+ *  MINAMZ 공식 약칭은 MN(F20 정정). 내부 계열 키 'mz' · 클럽 코드 'MINAMZ' 는 식별자라 그대로 둔다. */
+export const CLUB_BADGE = { ty: 'TY', mz: 'MN' } as const;
 export function clubBadge(code: string | null | undefined): string {
   const s = clubSide(code);
-  if (s === 'ty') return 'TY';
-  if (s === 'mz') return 'MZ';
+  if (s === 'ty') return CLUB_BADGE.ty;
+  if (s === 'mz') return CLUB_BADGE.mz;
   return String(code ?? '?').slice(0, 2).toUpperCase();
 }
 export const starText = (n: number | null | undefined): string => (n === 2 ? '★★' : n === 1 ? '★' : '');

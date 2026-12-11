@@ -5,6 +5,7 @@
 
 import React from 'react';
 import type { FriendshipStarLevel } from '@/lib/friendship/types';
+import { clubBadge } from '@/lib/friendship/publicModel';
 
 // ─── 아이콘(D4 원본) ────────────────────────────────────────────────────────
 export const IcBack = () => (
@@ -59,11 +60,12 @@ export function Spinner({ dark }: { dark?: boolean }) {
   return <span className={`fa-spin${dark ? ' fa-spin--dark' : ''}`} aria-hidden="true" />;
 }
 
-// ─── 선수 표시(TY/MZ 배지 + 소속색 이름 + 골드 별) ─────────────────────────────
+// ─── 선수 표시(TY/MN 배지 + 소속색 이름 + 골드 별) ─────────────────────────────
 //   색만으로 소속을 구분하지 않는다(배지 항상 함께). 이름 잘림 금지(keep-all · anywhere).
+//   배지 글자는 공개 화면과 같은 단일 정의(publicModel.clubBadge)를 쓴다.
 export function clubTone(code: string | null | undefined): { name: string; badge: string; key: string } {
-  if (code === 'MINAMZ') return { name: 'var(--fa-mz-name)', badge: 'var(--fa-mz-badge)', key: 'MZ' };
-  if (code === 'TEYEON') return { name: 'var(--fa-ty-name)', badge: 'var(--fa-ty-badge)', key: 'TY' };
+  if (code === 'MINAMZ') return { name: 'var(--fa-mz-name)', badge: 'var(--fa-mz-badge)', key: clubBadge(code) };
+  if (code === 'TEYEON') return { name: 'var(--fa-ty-name)', badge: 'var(--fa-ty-badge)', key: clubBadge(code) };
   return { name: 'var(--fa-text)', badge: 'var(--fa-text-3)', key: (code || '?').slice(0, 2).toUpperCase() };
 }
 export const starText = (s: FriendshipStarLevel | number | null | undefined) => (s === 2 ? '★★' : s === 1 ? '★' : '');

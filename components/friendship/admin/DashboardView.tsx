@@ -9,6 +9,7 @@ import type { FriendshipEventStatus } from '@/lib/friendship/types';
 import { listFriendshipStaff, updateFriendshipEvent } from '@/lib/friendship/adminService';
 import { FRIENDSHIP_STATUS_LABEL, formatSeoulTime, hasProgressMatches, nextStatusOptions } from '@/lib/friendship/eventRules';
 import { canManageConsole, consoleCounts, eventReadiness, type ReadinessItem } from '@/lib/friendship/adminConsole';
+import { clubBadge } from '@/lib/friendship/publicModel';
 import { useConsole, useConsoleWrite } from './ConsoleContext';
 import { NoticeBar } from './FaShell';
 import { Alert, ConfirmModal, IcErr, IcInfo, IcLock, IcOk, Tag } from './ui';
@@ -132,7 +133,7 @@ export default function DashboardView() {
         <div>
           <span>참가 선수</span><b>{c.players.active}</b>
           <small>
-            <span style={{ color: 'var(--fa-ty-name)' }}>TY {c.players.byClub.TEYEON ?? 0}</span> · <span style={{ color: 'var(--fa-mz-name)' }}>MZ {c.players.byClub.MINAMZ ?? 0}</span>
+            <span style={{ color: 'var(--fa-ty-name)' }}>{clubBadge('TEYEON')} {c.players.byClub.TEYEON ?? 0}</span> · <span style={{ color: 'var(--fa-mz-name)' }}>{clubBadge('MINAMZ')} {c.players.byClub.MINAMZ ?? 0}</span>
             {c.players.inactive ? ` · 비활성 ${c.players.inactive}` : ''}
           </small>
         </div>
