@@ -6,7 +6,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-    Swords, CalendarDays, Layout, Users,
+    Swords, CalendarDays, Layout, Users, Trophy, CircleDollarSign, Settings, Lock, NotebookPen,
     ChevronRight, ArrowUpRight,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -17,13 +17,23 @@ import { getTeyeonInstagramUrl } from '@/lib/publicClubService';
  * /club — TEYEON 공개 둘러보기 홈.
  * 비로그인 / 게스트 / 회원 누구나 동일 화면. 로그인 회원에게는 우상단에
  * '회원용 앱' 보조 버튼만 추가 노출 (로그인 강요 X).
+ *
+ * F22 — 회원용 메인(app/page.tsx)과 같은 메뉴 구성 · 순서로 카드를 보여준다.
+ *   · 공개 메뉴: 기존 공개 화면(/club/*) 또는 이미 공개된 화면(/tournaments/results)으로 이동.
+ *   · 회원 전용 메뉴(RANKING · TEYEON 재무 · TENNIS LOG · 관리자 설정): 카드만 보여주고 href 가 없다(button).
+ *     클릭 = 안내 모달만 → 보호 화면 이동 0 · 데이터 조회 0 · prefetch 0. 실제 권한은 각 화면 · RLS 가 그대로 판정.
+ *   · 관리자 메뉴는 기능 소개 한 장뿐(세부 관리 메뉴 미노출).
  */
 
 interface MenuItem {
     label: string;
     description: string;
     icon: React.ReactNode;
-    href: string;
+    /** 공개 메뉴만 href 를 가진다. 회원 전용 메뉴는 href 없이 locked. */
+    href?: string;
+    locked?: boolean;
+    /** 회원 전용 안내 모달의 보조 문구(없으면 로그인 사용자에게만 '회원용 앱' 안내). */
+    lockedNote?: string;
     accent: 'teal' | 'aqua' | 'gold';
     badge?: string;
 }
@@ -43,6 +53,8 @@ const ACCENT = {
     },
 } as const;
 
+// 순서 = 회원용 메인(대진 생성 · TEYEON 일정 · 멤버 프로필 · RANKING · TEYEON 재무 · TEYEON OPEN · 관리자 설정).
+// 스페셜 매치는 메인에서는 숨겨졌지만 기존 공개 메뉴라 유지 · TENNIS LOG 는 회원 전용 소개 카드(관리자 카드 앞).
 const MENU: MenuItem[] = [
     {
         label: 'KDK 경기',
@@ -61,6 +73,36 @@ const MENU: MenuItem[] = [
         badge: 'SCHEDULE',
     },
     {
+        label: '멤버 프로필',
+        description: '클럽 멤버를 둘러보세요.',
+        icon: <Users size={21} strokeWidth={1.7} />,
+        href: '/club/members',
+        accent: 'aqua',
+    },
+    {
+        label: 'RANKING',
+        description: '시즌 랭킹 · 어워즈 · 상대 전적',
+        icon: <Trophy size={21} strokeWidth={1.7} />,
+        locked: true,
+        accent: 'aqua',
+    },
+    {
+        label: 'TEYEON 재무',
+        description: '회비 · 클럽 재무 관리',
+        icon: <CircleDollarSign size={21} strokeWidth={1.7} />,
+        locked: true,
+        accent: 'gold',
+        badge: 'FINANCE',
+    },
+    {
+        label: 'TEYEON OPEN',
+        description: '공식 대회 결과 · 역대 입상팀 · 대진 기록',
+        icon: <Trophy size={21} strokeWidth={1.7} />,
+        href: '/tournaments/results',
+        accent: 'teal',
+        badge: 'RESULTS',
+    },
+    {
         label: '스페셜 매치',
         description: '특별 매치 운영 결과를 보여드립니다.',
         icon: <Layout size={21} strokeWidth={1.7} />,
@@ -68,16 +110,29 @@ const MENU: MenuItem[] = [
         accent: 'teal',
     },
     {
-        label: '멤버 프로필',
-        description: '클럽 멤버를 둘러보세요.',
-        icon: <Users size={21} strokeWidth={1.7} />,
-        href: '/club/members',
+        // 회원 메인에서는 MY PROFILE 안으로 옮겨진 메뉴 — 공개 둘러보기에서는 소개 카드만(이동 · 조회 0).
+        label: 'TENNIS LOG',
+        description: '나만의 대회 및 레슨 기록',
+        icon: <NotebookPen size={21} strokeWidth={1.7} />,
+        locked: true,
         accent: 'aqua',
+    },
+    {
+        label: '관리자 설정',
+        description: '클럽 운영진 전용 관리 도구',
+        icon: <Settings size={21} strokeWidth={1.7} />,
+        locked: true,
+        // 운영진 전용 — 일반 회원도 쓸 수 있는 것처럼 보이는 '회원용 앱' 안내 대신 이 문구만.
+        lockedNote: '클럽 운영진에게만 제공되는 기능입니다.',
+        accent: 'gold',
+        badge: 'ADMIN',
     },
 ];
 
 export default function ClubPublicHomePage() {
     const { user, isLoading } = useAuth();
+    // 회원 전용 안내 모달(어느 카드에서 열었는지만 기억 — 데이터 조회 없음)
+    const [lockedLabel, setLockedLabel] = React.useState<string | null>(null);
 
     return (
         <main style={pageStyle}>
@@ -177,23 +232,24 @@ export default function ClubPublicHomePage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                     {MENU.map((m) => {
                         const c = ACCENT[m.accent];
-                        return (
-                            <Link
-                                key={m.href}
-                                href={m.href}
-                                style={{
-                                    position: 'relative',
-                                    display: 'flex', alignItems: 'center', gap: 14,
-                                    borderRadius: 14,
-                                    backgroundColor: '#FFFFFF',
-                                    border: '1px solid rgba(0,0,0,0.06)',
-                                    boxShadow: '0 1px 5px rgba(0,0,0,0.05)',
-                                    paddingTop: 13, paddingRight: 14, paddingBottom: 13, paddingLeft: 14,
-                                    textDecoration: 'none',
-                                    overflow: 'hidden',
-                                    WebkitTapHighlightColor: 'transparent',
-                                }}
-                            >
+                        const cardStyle: React.CSSProperties = {
+                            position: 'relative',
+                            display: 'flex', alignItems: 'center', gap: 14,
+                            width: '100%', boxSizing: 'border-box',
+                            borderRadius: 14,
+                            backgroundColor: '#FFFFFF',
+                            border: '1px solid rgba(0,0,0,0.06)',
+                            boxShadow: '0 1px 5px rgba(0,0,0,0.05)',
+                            paddingTop: 13, paddingRight: 14, paddingBottom: 13, paddingLeft: 14,
+                            textDecoration: 'none',
+                            textAlign: 'left',
+                            font: 'inherit',
+                            overflow: 'hidden',
+                            cursor: 'pointer',
+                            WebkitTapHighlightColor: 'transparent',
+                        };
+                        const inner = (
+                            <>
                                 {/* 좌측 accent 라인 */}
                                 <span
                                     aria-hidden
@@ -243,7 +299,48 @@ export default function ClubPublicHomePage() {
                                         {m.description}
                                     </p>
                                 </div>
-                                <ChevronRight size={16} strokeWidth={2} style={{ color: '#CBD5E1', flexShrink: 0 }} />
+                                {m.locked ? (
+                                    // 회원 전용 표시 — 카드는 정상 디자인 그대로, 우측에만 작은 Lock + 라벨
+                                    <span
+                                        data-members-only
+                                        style={{
+                                            flexShrink: 0,
+                                            display: 'inline-flex', alignItems: 'center', gap: 3,
+                                            height: 22, paddingLeft: 7, paddingRight: 7,
+                                            borderRadius: 999,
+                                            backgroundColor: '#F1F5F9',
+                                            border: '1px solid rgba(100,116,139,0.20)',
+                                            color: '#475569',
+                                            fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap',
+                                        }}
+                                    >
+                                        <Lock size={11} strokeWidth={2.4} aria-hidden />
+                                        회원 전용
+                                    </span>
+                                ) : (
+                                    <ChevronRight size={16} strokeWidth={2} style={{ color: '#CBD5E1', flexShrink: 0 }} />
+                                )}
+                            </>
+                        );
+                        if (m.locked || !m.href) {
+                            // 보호 화면 주소를 갖지 않는다(이동 · prefetch · 조회 0) — 안내 모달만 연다.
+                            return (
+                                <button
+                                    key={m.label}
+                                    type="button"
+                                    data-locked-menu={m.label}
+                                    aria-haspopup="dialog"
+                                    aria-label={`${m.label} — 회원 전용`}
+                                    onClick={() => setLockedLabel(m.label)}
+                                    style={cardStyle}
+                                >
+                                    {inner}
+                                </button>
+                            );
+                        }
+                        return (
+                            <Link key={m.href} href={m.href} data-public-menu={m.label} style={cardStyle}>
+                                {inner}
                             </Link>
                         );
                     })}
@@ -284,7 +381,118 @@ export default function ClubPublicHomePage() {
                     TEYEON TENNIS CLUB
                 </p>
             </div>
+
+            {lockedLabel && (
+                <MembersOnlyDialog
+                    menuLabel={lockedLabel}
+                    note={MENU.find((m) => m.label === lockedLabel)?.lockedNote}
+                    signedIn={!!user && !isLoading}
+                    onClose={() => setLockedLabel(null)}
+                />
+            )}
         </main>
+    );
+}
+
+/** 회원 전용 안내 — Premium Light. 확인 · 배경 · Esc 로 닫으면 둘러보기 화면 그대로(이동 없음). */
+function MembersOnlyDialog({ menuLabel, note, signedIn, onClose }: { menuLabel: string; note?: string; signedIn: boolean; onClose: () => void }) {
+    const okRef = React.useRef<HTMLButtonElement>(null);
+    React.useEffect(() => {
+        okRef.current?.focus();
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    return (
+        <div
+            onClick={onClose}
+            style={{
+                position: 'fixed', inset: 0, zIndex: 3000,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                backgroundColor: 'rgba(15,23,42,0.42)',
+                backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
+                padding: 20,
+                paddingTop: 'calc(20px + env(safe-area-inset-top))',
+                paddingBottom: 'calc(20px + env(safe-area-inset-bottom))',
+                boxSizing: 'border-box',
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="club-members-only-title"
+                aria-describedby="club-members-only-body"
+                data-members-only-dialog
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                    width: '100%', maxWidth: 328,
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: 18,
+                    border: '1px solid rgba(15,23,42,0.06)',
+                    boxShadow: '0 22px 54px rgba(15,23,42,0.22)',
+                    padding: '24px 20px 20px',
+                    textAlign: 'center',
+                    boxSizing: 'border-box',
+                }}
+            >
+                <div
+                    aria-hidden
+                    style={{
+                        width: 48, height: 48, margin: '0 auto', borderRadius: '50%',
+                        backgroundColor: 'rgba(15,159,152,0.10)', color: '#0E8079',
+                        border: '1px solid rgba(15,159,152,0.20)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}
+                >
+                    <Lock size={20} strokeWidth={2.2} />
+                </div>
+                <p style={{
+                    margin: '14px 0 0', fontSize: 11, fontWeight: 800, color: '#94A3B8',
+                    letterSpacing: '-0.01em',
+                }}>
+                    {menuLabel}
+                </p>
+                <h2
+                    id="club-members-only-title"
+                    style={{
+                        margin: '4px 0 0',
+                        fontFamily: 'var(--font-rajdhani), sans-serif',
+                        fontSize: 19, fontWeight: 800, letterSpacing: '0.08em',
+                        color: '#0F172A',
+                    }}
+                >
+                    TEYEON MEMBERS ONLY
+                </h2>
+                <p
+                    id="club-members-only-body"
+                    style={{
+                        margin: '8px 0 0', fontSize: 13, fontWeight: 600, color: '#475569',
+                        lineHeight: 1.6, wordBreak: 'keep-all',
+                    }}
+                >
+                    해당 기능은 이용 권한이 있는 TEYEON 회원에게 제공됩니다.
+                </p>
+                {(note || signedIn) && (
+                    <p data-members-only-note style={{ margin: '6px 0 0', fontSize: 11.5, fontWeight: 600, color: '#94A3B8', lineHeight: 1.5, wordBreak: 'keep-all' }}>
+                        {note || '회원은 우측 상단 ‘회원용 앱’에서 이용할 수 있습니다.'}
+                    </p>
+                )}
+                <button
+                    ref={okRef}
+                    type="button"
+                    onClick={onClose}
+                    style={{
+                        marginTop: 18, width: '100%', height: 46,
+                        borderRadius: 12, border: 'none',
+                        backgroundColor: '#0F766E', color: '#FFFFFF',
+                        fontSize: 14, fontWeight: 800, cursor: 'pointer',
+                        WebkitTapHighlightColor: 'transparent',
+                    }}
+                >
+                    확인
+                </button>
+            </div>
+        </div>
     );
 }
 
