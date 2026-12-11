@@ -8,6 +8,7 @@ import { fetchLiveOfficialRanking } from '@/lib/kdk/liveRankingService';
 import { useVisibilityResync, realtimeBackoffMs, isRealtimeErrorStatus } from '@/hooks/useRealtimeSync';
 import { findOverflowPlayingMatches, normalizeKdkCourtCount, playingCourtOf, resolveDisplayCourtSlots, type KdkCourtCount } from '@/lib/kdk/courtCount';
 import { fetchSessionCourtCount } from '@/lib/kdk/courtCountService';
+import { KDK_RANK_ROWS_AVAIL, rankPagePlan, rankPageRange, useKdkRankPageRotation } from '@/lib/kdk/displayRankPaging';
 
 const CLUB_ID = process.env.NEXT_PUBLIC_CLUB_ID || '512d047d-a076-4080-97e5-6bb5a2c07819';
 
@@ -1351,11 +1352,17 @@ function KdkDisplayBoard() {
   // Row height + tiny row gap adapt to participant count so the list reaches further
   // down the Tower when few people are present, without breaking grid alignment.
   const rankingTotal = liveRanking.length;
-  const rankRestCount = Math.max(0, rankingTotal - 3);
+  // F23 — 4위 이하가 한 화면(행 최소 32px)에 다 들어가면 기존 배치 그대로, 넘치면 10명씩 10초 순환(TOP3 고정).
+  //   순위 배열은 그대로 두고 보여줄 범위만 나눈다(순위 산식 · 조회 무변경). 페이지는 세션이 바뀔 때만 1페이지로.
+  const rankPlan = rankPagePlan(rankingTotal);
+  const { page: rankPage, fade: rankPageFade } = useKdkRankPageRotation(rankPlan.pages, resolvedSessionId || sessionId);
+  const rankRange = rankPageRange(rankPlan, rankPage);
+  // 행 높이는 '한 페이지에 놓일 행 수' 기준 — 순환 중에는 모든 페이지가 같은 행 높이(마지막 페이지도 위에서부터).
+  const rankRestCount = rankPlan.rotating ? rankPlan.pageSize : rankPlan.restCount;
   // Canvas-derived: aside content area minus header(48) + footer(44) + p-2(16) + podium(158) + gap-1.5×2(12) + list-header(32)
   // = 824 - 48 - 44 - 16 - 158 - 12 - 32 = 514
   // Footer is 44px so TOTAL N PLAYERS · UPDATED HH:MM reads in one line without crowding.
-  const rankingRowsAvail = 514;
+  const rankingRowsAvail = KDK_RANK_ROWS_AVAIL;
   const rankRowBase = 50;
   const rankRowMax = 64;
   const rankRowMin = 32;
@@ -1692,6 +1699,18 @@ function KdkDisplayBoard() {
                     </span>
                   )}
                 </div>
+                {/* F23 — 순환 중에만: 현재/전체 페이지(순위 범위는 각 행의 순위 번호로 보인다) */}
+                {rankPlan.rotating && rankingTotal > 0 && (
+                  <span
+                    data-rank-page-indicator
+                    aria-label={`순위 ${rankPlan.pages}페이지 중 ${rankPage + 1}페이지`}
+                    className="shrink-0 whitespace-nowrap rounded-[6px] border border-[#F2C765]/45 bg-white/10 text-[14px] font-black tabular-nums tracking-[0.08em] text-[#F2C765]"
+                    // 전역 '*' margin/padding 리셋이 Tailwind 여백을 덮으므로(전광판 기존 이슈) 여백은 인라인으로.
+                    style={{ marginLeft: 'auto', marginRight: 16, padding: '3px 10px' }}
+                  >
+                    {rankPage + 1} / {rankPlan.pages}
+                  </span>
+                )}
               </div>
 
               {rankingTotal === 0 ? (
@@ -1814,9 +1833,13 @@ function KdkDisplayBoard() {
                   {/* Rank 4..N list — Dark Arena 7-col grid in light tones */}
                   <div
                     className="flex min-h-0 flex-1 flex-col overflow-hidden"
-                    style={{ rowGap: rankRowGap }}
+                    data-rank-list
+                    data-rank-page={rankPlan.rotating ? `${rankPage + 1}/${rankPlan.pages}` : undefined}
+                    style={{ rowGap: rankRowGap, opacity: rankPageFade ? 0 : 1, transition: 'opacity 300ms ease' }}
                   >
-                    {liveRanking.slice(3).map((player, index) => {
+                    {liveRanking.slice(3 + rankRange.start, 3 + rankRange.end).map((player, pageIndex) => {
+                      // index = 4위 이하 전체 기준 위치(페이지와 무관) — 순위 번호 · 벌금 구간 · 첫 벌금 구분선이 페이지마다 같게.
+                      const index = rankRange.start + pageIndex;
                       const rankIndex = index + 3;
                       const settlement = calculateDisplaySettlement(player, rankIndex, liveRanking.length, displayGuestFee);
                       const totalPlayed = Math.max(1, player.wins + player.losses);
