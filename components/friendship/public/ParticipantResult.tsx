@@ -1,7 +1,9 @@
 'use client';
 
-// F11 — 참가자 개인 입력 링크 · 승리팀 대표 최초 결과 입력(MY MATCH 안에서만).
-//   권한 = 운영진이 발급한 개인 링크(#pass=…). MY PLAYER 선택은 조회 편의일 뿐 권한이 아니다.
+// F11 — 참가자 개인 입력 링크 · 최초 결과 입력(MY MATCH 안에서만).
+// F24 — TEYEON 회원 로그인 입력 추가(useMemberAuth · 서버 friendship_member_*). 회원 인증이 있으면 링크보다 우선한다.
+//   권한 = 서버가 판정하는 로그인 계정 연결(F24) 또는 운영진이 발급한 개인 링크(#pass=…, 기존).
+//   MY PLAYER 선택은 조회 편의일 뿐 권한이 아니다.
 //   · 링크는 URL 해시로 받고 즉시 주소에서 지운다(서버 · Referrer · 분석 경로에 남지 않음). 이 기기 localStorage(행사별)에만 보관.
 //   · 서버가 매번 검증한다(whoami · submit). 화면의 버튼 노출은 안내일 뿐 — 최종 판정은 서버.
 //   · 결과 제출은 자동 재시도하지 않는다. 응답을 잃으면 공개 데이터를 다시 읽어 저장 여부를 확인하고 안내한다.
@@ -13,6 +15,9 @@ import {
   parsePassFromHash, participantReasonMessage, participantSubmitResult, participantWhoAmI, passStorageKey,
   precheckParticipantScore, stripPassFromHash, type WhoAmI,
 } from '@/lib/friendship/participantPass';
+import {
+  hasTeyeonSession, memberReasonMessage, memberSubmitResult, memberWhoAmI, precheckMemberScore, type MemberWhoAmI,
+} from '@/lib/friendship/memberScoring';
 import { PlayerName } from './PublicKit';
 import { usePublicEvent } from './PublicContext';
 
@@ -73,6 +78,70 @@ export function useParticipantPass(p: PublicEventPayload, onIdentified?: (player
   return { state, clear, refresh, verify };
 }
 
+// ── F24 TEYEON 회원 로그인 인증 ─────────────────────────────────────────
+export type MemberState =
+  | { kind: 'none' }                              // 비로그인(회원 RPC 를 부르지 않음)
+  | { kind: 'checking' }
+  | { kind: 'member'; who: MemberWhoAmI }
+  | { kind: 'not_linked'; reason: string }        // 로그인했지만 참가 선수와 연결 없음 · 탈회 · GUEST 등(서버 판정)
+  | { kind: 'offline' };
+
+/** 로그인 세션이 있으면 서버에 '내 선수'를 묻는다. 확인되면 onIdentified(선수 id) — 진입 때 1번만(이후 선수 변경은 조회 전용). */
+export function useMemberAuth(p: PublicEventPayload, onIdentified?: (playerId: string) => void) {
+  const eventId = p.event.event_id ?? null;
+  const [state, setState] = React.useState<MemberState>({ kind: 'none' });
+  const identifiedRef = React.useRef(onIdentified);
+  identifiedRef.current = onIdentified;
+  const announced = React.useRef(false);
+
+  const check = React.useCallback(async () => {
+    if (!eventId) return;
+    if (!(await hasTeyeonSession())) { setState({ kind: 'none' }); return; }
+    setState((s) => (s.kind === 'member' ? s : { kind: 'checking' }));
+    const r = await memberWhoAmI(eventId);
+    if (r.ok) {
+      setState({ kind: 'member', who: r.data });
+      if (!announced.current) { announced.current = true; identifiedRef.current?.(r.data.player_id); }
+      return;
+    }
+    if (r.error) { setState({ kind: 'offline' }); return; }
+    setState({ kind: 'not_linked', reason: r.reason });
+  }, [eventId]);
+
+  React.useEffect(() => { void check(); }, [check]);
+  return { state, refresh: check };
+}
+
+export function MemberPanel({ member, selectedId }: { member: ReturnType<typeof useMemberAuth>; selectedId: string | null }) {
+  const s = member.state;
+  if (s.kind === 'none' || s.kind === 'checking') return null;
+  if (s.kind === 'offline') {
+    return (
+      <div className="fp-alert" role="status" data-member-auth="offline">
+        네트워크 문제로 TEYEON 회원 정보를 확인하지 못했습니다.
+        <div style={{ marginTop: 6 }}><button type="button" className="fp-btn fp-btn--sm" onClick={() => { void member.refresh(); }}>다시 확인</button></div>
+      </div>
+    );
+  }
+  if (s.kind === 'not_linked') {
+    return <p className="fp-muted" style={{ fontSize: 12 }} data-member-auth="not_linked">{memberReasonMessage(s.reason)} 경기 현황은 그대로 볼 수 있습니다.</p>;
+  }
+  return (
+    <section className="fp-pass" aria-label="결과 입력 권한" data-member-auth="member">
+      <div className="fp-pass-h"><span>TEYEON 회원 확인 · <b>{s.who.name}</b></span></div>
+      <p className="fp-muted" style={{ fontSize: 12 }}>
+        로그인한 계정으로 확인되었습니다. 내 경기가 끝나면 양 팀이 점수를 확인한 뒤 <b>한 분만</b> 결과를 입력합니다(이긴 팀 · 진 팀 모두 가능).
+        {selectedId && selectedId !== s.who.player_id ? ' (지금 보고 있는 선수는 조회용입니다 — 입력은 본인 경기만 가능합니다.)' : ''}
+      </p>
+    </section>
+  );
+}
+
+/** 결과 시트가 쓰는 입력 권한: 회원 로그인(F24) 또는 개인 링크(F11). */
+export type ResultAuth =
+  | { kind: 'member'; who: MemberWhoAmI }
+  | { kind: 'pass'; token: string; who: WhoAmI };
+
 /** 내(링크 선수) 진행 중 경기 — 공개 데이터 기준(최종 판정은 서버). */
 export function playingMatchOf(p: PublicEventPayload, playerId: string): PublicMatch | null {
   return p.matches.find((m) => m.status === 'playing' && (m.team1.includes(playerId) || m.team2.includes(playerId))) ?? null;
@@ -106,7 +175,7 @@ export function PassPanel({ pass, selectedId }: { pass: ReturnType<typeof usePar
         <button type="button" className="fp-btn fp-btn--ghost" onClick={pass.clear} aria-label="이 기기에서 결과 입력 권한 해제">이 기기에서 해제</button>
       </div>
       <p className="fp-muted" style={{ fontSize: 12 }}>
-        운영진이 보낸 개인 링크로 확인되었습니다{exp ? ` · ${exp}까지 유효` : ''}. 내 경기가 끝나면 <b>승리팀 대표 한 분만</b> 결과를 입력합니다.
+        운영진이 보낸 개인 링크로 확인되었습니다{exp ? ` · ${exp}까지 유효` : ''}. 내 경기가 끝나면 양 팀이 점수를 확인한 뒤 <b>한 분만</b> 결과를 입력합니다.
         {selectedId && selectedId !== s.who.player_id ? ' (지금 보고 있는 선수와 입력 권한 선수가 다릅니다 — 입력은 권한 선수의 경기만 가능합니다.)' : ''}
       </p>
     </section>
@@ -115,19 +184,23 @@ export function PassPanel({ pass, selectedId }: { pass: ReturnType<typeof usePar
 
 type Phase = 'edit' | 'confirm' | 'saving' | { done: 'ok' | 'already' | 'unknown_saved' | 'unknown_not_saved'; s1: number; s2: number } | { err: string };
 
-export function ResultSheet({ p, pass, match, onClose }: {
-  p: PublicEventPayload; pass: Extract<PassState, { kind: 'valid' }>; match: PublicMatch; onClose: () => void;
+export function ResultSheet({ p, auth, match, onClose }: {
+  p: PublicEventPayload; auth: ResultAuth; match: PublicMatch; onClose: () => void;
 }) {
   const { reload, payload } = usePublicEvent();
   const map = playerMap(p);
-  const side = sideOf(match, pass.who.player_id);
+  const meId = auth.who.player_id;
+  const side = sideOf(match, meId);
   const mySide = (side?.team ?? 1) as 1 | 2;
   const win = p.event.win_score ?? null;
-  const [s1, setS1] = React.useState<number>(mySide === 1 && win !== null ? win : 0);
-  const [s2, setS2] = React.useState<number>(mySide === 2 && win !== null ? win : 0);
+  const isMember = auth.kind === 'member';
+  // 회원(F24): 이긴 팀 · 진 팀 모두 입력 → 0:0 에서 직접 맞춘다. 링크(F11): 승리팀 기준 기본값 유지.
+  const [s1, setS1] = React.useState<number>(!isMember && mySide === 1 && win !== null ? win : 0);
+  const [s2, setS2] = React.useState<number>(!isMember && mySide === 2 && win !== null ? win : 0);
   const [phase, setPhase] = React.useState<Phase>('edit');
   const busy = React.useRef(false);
-  const pre = precheckParticipantScore(s1, s2, mySide, win);
+  const pre = isMember ? precheckMemberScore(s1, s2, win) : precheckParticipantScore(s1, s2, mySide, win);
+  const reasonText = (reason: string) => (isMember ? memberReasonMessage(reason, { winScore: win }) : participantReasonMessage(reason, { winScore: win }));
   const latestPayload = React.useRef(payload);
   latestPayload.current = payload;
 
@@ -138,14 +211,19 @@ export function ResultSheet({ p, pass, match, onClose }: {
     try {
       const eventId = p.event.event_id as string;
       // expected_version 은 서버가 알려 준 '지금 진행 중인 내 경기' 기준(공개 데이터에는 version 이 없다)
-      const who = await participantWhoAmI(eventId, pass.token);
-      if (!who.ok) { setPhase({ err: participantReasonMessage(who.reason) }); return; }
+      const who = auth.kind === 'member' ? await memberWhoAmI(eventId) : await participantWhoAmI(eventId, auth.token);
+      if (!who.ok) { setPhase({ err: reasonText(who.reason) }); return; }
       if (!who.data.playing || who.data.playing.match_id !== match.id) {
+        // 다른 사람이 먼저 저장했을 수 있다 → 최신 공개 데이터로 완료 여부를 확인해 안내(재전송 없음)
         await reload();
-        setPhase({ err: participantReasonMessage('not_playing') });
+        await new Promise((res) => setTimeout(res, 400));
+        const cur = latestPayload.current?.matches.find((x) => x.id === match.id);
+        if (cur && cur.status === 'complete') { setPhase({ done: 'already', s1: cur.score1 ?? NaN, s2: cur.score2 ?? NaN }); return; }
+        setPhase({ err: reasonText('not_playing') });
         return;
       }
-      const r = await participantSubmitResult({ eventId, token: pass.token, matchId: match.id, score1: s1, score2: s2, expectedVersion: who.data.playing.version });
+      const input = { eventId, matchId: match.id, score1: s1, score2: s2, expectedVersion: who.data.playing.version };
+      const r = auth.kind === 'member' ? await memberSubmitResult(input) : await participantSubmitResult({ ...input, token: auth.token });
       if (r.ok) { setPhase({ done: 'ok', s1, s2 }); void reload(); return; }
       if (r.reason === 'already_complete') {
         const d = r.data ?? {};
@@ -163,7 +241,7 @@ export function ResultSheet({ p, pass, match, onClose }: {
         return;
       }
       if (r.reason === 'stale' || r.reason === 'not_playing') void reload();
-      setPhase({ err: participantReasonMessage(r.reason, { winScore: win }) });
+      setPhase({ err: reasonText(r.reason) });
     } finally {
       busy.current = false;
     }
@@ -185,8 +263,8 @@ export function ResultSheet({ p, pass, match, onClose }: {
       <div className="fp-sheet" role="dialog" aria-modal="true" aria-label="경기 결과 입력">
         <div className="fp-sec"><h2>경기 결과 입력</h2><small className="fp-num">#{match.seq} · R{match.round}{match.court !== null ? ` · ${match.court}번 코트` : ''}</small></div>
         <ul className="fp-rules">
-          <li>양 팀이 경기 결과를 확인해 주세요.</li>
-          <li>승리팀 대표 한 분만 입력해 주세요.</li>
+          <li>양 팀이 점수를 확인한 뒤 한 분만 입력해 주세요.</li>
+          <li>{isMember ? 'TEYEON 참가자가 입력합니다(이긴 팀 · 진 팀 모두 가능).' : '경기에 출전한 선수가 입력합니다.'}</li>
           <li>저장 이후 수정은 운영진에게 요청해 주세요.</li>
         </ul>
         {typeof phase === 'object' && 'done' in phase ? (
@@ -204,18 +282,18 @@ export function ResultSheet({ p, pass, match, onClose }: {
                 <div key={t} className={`fp-score-row${t === mySide ? ' fp-score-row--me' : ''}`}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                     <small className="fp-muted" style={{ fontSize: 12, fontWeight: 900 }}>{t === mySide ? '우리 팀' : '상대 팀'}</small>
-                    {team(t).map((id) => <PlayerName key={id} id={id} players={map} me={id === pass.who.player_id} />)}
+                    {team(t).map((id) => <PlayerName key={id} id={id} players={map} me={id === meId} />)}
                   </div>
                   {stepper(t)}
                 </div>
               ))}
             </div>
             {win !== null && <p className="fp-muted" style={{ fontSize: 12 }}>이긴 팀 점수 = {win}점 · 동점은 운영진이 처리합니다.</p>}
-            {!pre.ok && phase === 'edit' && (s1 > 0 || s2 > 0) && <p className="fp-alert" role="status">{participantReasonMessage(pre.reason, { winScore: win })}</p>}
+            {!pre.ok && phase === 'edit' && (s1 > 0 || s2 > 0) && <p className="fp-alert" role="status">{reasonText(pre.reason)}</p>}
             {typeof phase === 'object' && 'err' in phase && <p className="fp-alert fp-alert--err" role="alert">{phase.err}</p>}
             {phase === 'confirm' || phase === 'saving' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <p className="fp-alert fp-alert--info"><b className="fp-num" style={{ fontSize: 20 }}>{s1} : {s2}</b> · {mySide === 1 ? (s1 > s2 ? '우리 팀 승' : '') : (s2 > s1 ? '우리 팀 승' : '')} — 저장하면 참가자는 수정할 수 없습니다.</p>
+                <p className="fp-alert fp-alert--info"><b className="fp-num" style={{ fontSize: 20 }}>{s1} : {s2}</b> · <b data-result-outcome>{(mySide === 1 ? s1 > s2 : s2 > s1) ? '우리 팀 승' : '우리 팀 패'}</b> — 저장하면 참가자는 수정할 수 없습니다.</p>
                 <button type="button" className="fp-btn fp-btn--primary fp-btn--block" onClick={() => { void submit(); }} disabled={phase === 'saving'}>{phase === 'saving' ? '저장 중…' : '이 결과로 저장'}</button>
                 <button type="button" className="fp-btn fp-btn--block" onClick={() => setPhase('edit')} disabled={phase === 'saving'}>다시 고치기</button>
               </div>

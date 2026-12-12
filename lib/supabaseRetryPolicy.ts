@@ -46,6 +46,8 @@ export const NO_RETRY_RPCS: ReadonlySet<string> = new Set([
   'friendship_issue_player_passes',
   'friendship_revoke_player_passes',
   'friendship_participant_submit_result',
+  // F1.4(F24) TEYEON 회원 로그인 결과 제출 — 재전송 금지(응답 유실은 재조회로 판정)
+  'friendship_member_submit_result',
 ]);
 
 const RPC_PATH = /\/rest\/v1\/rpc\/([^/?#]+)$/;

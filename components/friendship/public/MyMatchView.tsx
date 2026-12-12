@@ -1,6 +1,6 @@
 'use client';
 
-// /tournaments/friendship/[slug]/my — MY MATCH(로그인 없음 · 조회 전용).
+// /tournaments/friendship/[slug]/my — MY MATCH(조회는 로그인 없이 · 결과 입력은 TEYEON 로그인 회원 본인 경기만 — F24).
 //   선수 선택: 이름 검색 · 클럽 표시 · 동명이인 안내 · 선택은 이 기기에 행사별로 기억(useMyPlayer) · ?p=<선수 id> 로도 열림.
 //   NOW PLAYING: 서버 상태 playing 인 내 경기(실제 코트 번호 · 경과는 started_at 이 있을 때만).
 //   UP NEXT   : 대진 순서상 첫 대기 경기. 코트가 정해지기 전이므로 '코트 배정 전'(예상 시각 · 코트 추정 없음).
@@ -15,7 +15,7 @@ import {
 } from '@/lib/friendship/publicModel';
 import { basePath, PageTitle, Empty, GroupChip, MatchCard, orderedClubs, PlayerName } from './PublicKit';
 import { useMyPlayer } from './useMyPlayer';
-import { PassPanel, playingMatchOf, ResultSheet, useParticipantPass } from './ParticipantResult';
+import { MemberPanel, PassPanel, playingMatchOf, ResultSheet, useMemberAuth, useParticipantPass, type ResultAuth } from './ParticipantResult';
 
 function useNow(ms: number) {
   const [now, setNow] = React.useState(() => Date.now());
@@ -32,6 +32,8 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
   const base = basePath(slug);
   // F11 개인 입력 링크(#pass=…) — 확인되면 그 선수를 MY PLAYER 로 맞춰 준다(조회 편의). 권한 판정은 서버.
   const pass = useParticipantPass(p, (id) => my.select(id));
+  // F24 TEYEON 회원 로그인 — 서버가 계정 ↔ 참가 선수 연결을 확인하면 진입 때 본인을 MY PLAYER 로 자동 선택(이후 변경은 조회 전용).
+  const member = useMemberAuth(p, (id) => my.select(id));
   // 시트는 '연 시점의 경기' 스냅숏으로 유지 — 저장 직후 재조회로 경기가 complete 가 돼도 완료 안내가 사라지지 않게(닫기는 사용자가)
   const [sheet, setSheet] = React.useState<PublicMatch | null>(null);
 
@@ -74,8 +76,9 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
             <button type="button" className="fp-btn fp-btn--sm" style={{ minHeight: 44, flex: 'none' }} onClick={() => { setPicking(false); setQ(''); }} data-my-cancel>취소</button>
           </div>
         )}
+        <MemberPanel member={member} selectedId={my.playerId} />
         <PassPanel pass={pass} selectedId={my.playerId} />
-        <p className="fp-muted">로그인 없이 참가 명단에서 선택합니다 · 조회 전용 · 선택은 이 기기에만 기억됩니다.</p>
+        <p className="fp-muted">참가 명단에서 선택합니다 · 조회 전용 · 선택은 이 기기에만 기억됩니다.</p>
         {my.stale && !picking && <p className="fp-alert">이 기기에 기억된 선수가 지금 명단에 없습니다. 다시 선택해 주세요.</p>}
         {p.players.length === 0 ? (
           <Empty title="선수 명단을 준비하고 있습니다">명단이 공개되면 이름을 선택할 수 있습니다.</Empty>
@@ -123,12 +126,15 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
       </div>
     );
   };
-  const passOk = pass.state.kind === 'valid' ? pass.state : null;
-  const passMatch = passOk ? playingMatchOf(p, passOk.who.player_id) : null;
-  // 버튼은 '개인 링크 선수의 진행 중(playing) 경기'에만 보인다 → 시트는 진행 중 경기로만 열린다(최종 판정은 서버)
+  // 입력 권한: 회원 로그인(F24)이 있으면 우선, 없으면 기존 개인 링크. 화면에서 고른 선수(me)는 권한이 아니다.
+  const auth: ResultAuth | null = member.state.kind === 'member'
+    ? { kind: 'member', who: member.state.who }
+    : pass.state.kind === 'valid' ? { kind: 'pass', token: pass.state.token, who: pass.state.who } : null;
+  const passMatch = auth ? playingMatchOf(p, auth.who.player_id) : null;
+  // 버튼은 '입력 권한 선수의 진행 중(playing) 경기'에만 보인다 → 시트는 진행 중 경기로만 열린다(최종 판정은 서버)
   const resultButton = (m: PublicMatch) => (
-    <button type="button" className="fp-btn fp-btn--primary fp-btn--block" onClick={() => { if (m.status === 'playing') setSheet(m); }}>
-      경기 결과 입력 · 승리팀 대표
+    <button type="button" className="fp-btn fp-btn--primary fp-btn--block" data-result-open onClick={() => { if (m.status === 'playing') setSheet(m); }}>
+      경기 결과 입력
     </button>
   );
   return (
@@ -155,11 +161,12 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
         </button>
         <p className="fp-muted" style={{ fontSize: 12 }}>이 기기에만 기억 · 조회 전용(선수 선택은 결과 입력 권한이 아닙니다)</p>
       </section>
-      <PassPanel pass={pass} selectedId={me.id} />
-      {/* F15.1 — 개인 링크가 없는 이 기기(관람 · 홈 화면 앱 등)에 간단한 안내만(팝업 · 강제 인증 없음). 대진 공개 ~ 진행 중에만. */}
-      {pass.state.kind === 'none' && (p.event.status === 'draw' || p.event.status === 'live') && (
+      <MemberPanel member={member} selectedId={me.id} />
+      {member.state.kind !== 'member' && <PassPanel pass={pass} selectedId={me.id} />}
+      {/* F24 — 입력 권한이 없는 기기(비로그인 · MINAMZ · 관람)에 정책 안내만(팝업 · 강제 로그인 없음). 대진 공개 ~ 진행 중에만. */}
+      {!auth && member.state.kind === 'none' && (p.event.status === 'draw' || p.event.status === 'live') && (
         <p className="fp-muted" style={{ fontSize: 12 }} data-pass-hint="none">
-          경기 결과를 입력하려면 개인 전용 링크를 이용해 주세요. 직접 입력이 어려운 경우 운영진에게 알려주세요.
+          경기 결과는 TEYEON 참가자가 TEYEON 앱에 로그인해 입력합니다. MINAMZ끼리의 경기나 입력이 어려운 경우 운영진에게 요청해 주세요.
         </p>
       )}
       {nowM && (
@@ -172,8 +179,8 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
       )}
       {passMatch && (!nowM || passMatch.id !== nowM.id) && (
         <section className="fp-now" aria-label="입력 권한 선수의 진행 중 경기">
-          <div className="fp-sec"><h2 style={{ color: 'var(--fm-live)' }}>● 결과 입력 대상 경기</h2><small>{passMatch.court !== null ? `${passMatch.court}번 코트` : ''}</small></div>
-          <span className="fp-muted">#{passMatch.seq} · R{passMatch.round}{passMatch.group ? ` · ${passMatch.group}조` : ''} — 입력 권한 선수의 진행 중 경기입니다.</span>
+          <div className="fp-sec"><h2 style={{ color: 'var(--fm-live)' }}>● 내 결과 입력 대상 경기</h2><small>{passMatch.court !== null ? `${passMatch.court}번 코트` : ''}</small></div>
+          <span className="fp-muted">#{passMatch.seq} · R{passMatch.round}{passMatch.group ? ` · ${passMatch.group}조` : ''} — 본인({map.get(auth!.who.player_id)?.name ?? auth!.who.name})이 출전 중인 경기입니다.</span>
           {resultButton(passMatch)}
         </section>
       )}
@@ -211,8 +218,8 @@ export default function MyMatchView({ p, slug }: { p: PublicEventPayload; slug: 
           <MatchCard key={m.id} m={m} players={map} meId={me.id} tone={view.next && m.id === view.next.id ? 'next' : undefined} />
         ))}
       </section>
-      {sheet && passOk && (
-        <ResultSheet p={p} pass={passOk} match={sheet} onClose={() => setSheet(null)} />
+      {sheet && auth && (
+        <ResultSheet p={p} auth={auth} match={sheet} onClose={() => setSheet(null)} />
       )}
     </>
   );

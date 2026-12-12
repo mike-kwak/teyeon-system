@@ -57,7 +57,7 @@ export function precheckParticipantScore(
 /** 서버 reason → 참가자 안내 문구(토큰 · 내부 사유를 노출하지 않음). */
 export function participantReasonMessage(reason: string, extra?: { winScore?: number | null }): string {
   switch (reason) {
-    case 'invalid_pass': return '개인 입력 링크가 유효하지 않습니다(만료 · 재발급 · 다른 행사). 운영진에게 새 링크를 받아 주세요.';
+    case 'invalid_pass': return '이 개인 입력 링크는 더 이상 사용할 수 없습니다. TEYEON 참가자는 TEYEON 앱에 로그인해 입력하고, 그 밖의 경우는 운영진에게 요청해 주세요.';
     case 'not_in_match': return '이 경기에 출전한 선수만 결과를 입력할 수 있습니다.';
     case 'not_playing': return '지금 진행 중인 경기가 아닙니다. 화면을 새로 고쳐 확인해 주세요.';
     case 'already_complete': return '이미 결과가 저장된 경기입니다. 수정이 필요하면 운영진에게 요청해 주세요.';

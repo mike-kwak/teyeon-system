@@ -200,7 +200,7 @@ export default function DashboardView() {
         {tile('선수 관리', `활성 ${c.players.active}명`, `${base}/players`, manageLock)}
         {tile('대진표 등록', c.matches.total ? `${c.matches.total - c.matches.cancelled}경기 등록됨` : '대진 미등록', `${base}/draw`, manageLock)}
         {tile('운영진', staffCount === undefined || staffCount === null ? '행사 관리자 · 경기 입력 담당' : `${staffCount}명 지정`, `${base}/staff`, manageLock)}
-        {tile('참가자 입력 링크', '승리팀 대표 결과 입력용 개인 링크 발급 · 폐기', `${base}/passes`, manageLock)}
+        {tile('참가자 입력 링크', '이전 방식(개인 링크) 현황 · 폐기 — 결과 입력은 TEYEON 회원 로그인', `${base}/passes`, manageLock)}
         {tile('경기 운영', e.status === 'live' ? `진행 ${c.matches.playing} · 대기 ${c.matches.waiting}` : '코트 · 대기열 · 결과 입력(진행 중 단계)', `${base}/operate`, null)}
         {canManage && (e.status === 'live' || e.status === 'finished' || e.status === 'archived') && tile('결과 확정 · 운영 종료', e.status === 'live' ? '미완료 경기 확인 후 종료' : '종료 취소 · 보존', `${base}/close`, null)}
         {tile('전광판 설정', 'MAIN TV · SUB MONITOR 주소', `${base}/display`, null)}
