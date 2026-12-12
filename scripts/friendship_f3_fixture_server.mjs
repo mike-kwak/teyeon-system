@@ -29,6 +29,10 @@ export const PERSONAS = {
   'qa-scorer': { id: U(3), email: 'scorer@qa.invalid', role: 'MEMBER', nickname: 'QA입력담당' },
   'qa-member': { id: U(4), email: 'member@qa.invalid', role: 'MEMBER', nickname: 'QA일반회원' },
   'qa-other': { id: U(5), email: 'other@qa.invalid', role: 'MEMBER', nickname: 'QA다른행사' },
+  // F24 회원 로그인 입력 QA(연결은 각 QA 시드가 /__qa/sql 로 만든다)
+  'qa-teyeon2': { id: U(6), email: 'teyeon2@qa.invalid', role: 'MEMBER', nickname: 'QA참가회원2' },
+  'qa-withdrawn': { id: U(7), email: 'withdrawn@qa.invalid', role: 'MEMBER', nickname: 'QA탈회회원' },
+  'qa-guest': { id: U(8), email: 'guest@qa.invalid', role: 'GUEST', nickname: 'QA게스트' },
 };
 
 const db = await PGlite.create();
@@ -48,10 +52,11 @@ try { await db.exec('create publication supabase_realtime;'); } catch { /* PGlit
 await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_platform.sql'), 'utf8'));
 await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_1_safety.sql'), 'utf8'));
 // FX_SQL=f12 → F1.2 까지 적용(운영 SQL 적용 후 상태). 없으면 F1.1(운영 현재 상태 · 목록 RPC 없음).
-// FX_SQL=f13 → F1.3(참가자 개인 입력 링크)까지 적용.
-const SQL_LEVEL = process.env.FX_SQL === 'f13' ? 'f13' : process.env.FX_SQL === 'f12' ? 'f12' : 'f11';
-if (SQL_LEVEL === 'f12' || SQL_LEVEL === 'f13') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_2_safety.sql'), 'utf8'));
-if (SQL_LEVEL === 'f13') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_3_participant_pass.sql'), 'utf8'));
+// FX_SQL=f13 → F1.3(참가자 개인 입력 링크)까지 적용. FX_SQL=f14 → F1.4(TEYEON 회원 로그인 입력)까지.
+const SQL_LEVEL = ['f14', 'f13', 'f12'].includes(process.env.FX_SQL) ? process.env.FX_SQL : 'f11';
+if (SQL_LEVEL !== 'f11') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_2_safety.sql'), 'utf8'));
+if (SQL_LEVEL === 'f13' || SQL_LEVEL === 'f14') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_3_participant_pass.sql'), 'utf8'));
+if (SQL_LEVEL === 'f14') await db.exec(fs.readFileSync(path.join(SQL_DIR, 'add_friendship_f1_4_member_scoring.sql'), 'utf8'));
 for (const p of Object.values(PERSONAS)) await db.query('insert into public.profiles values ($1, $2, $3, null)', [p.id, p.role, p.nickname]);
 
 // ── 가상 회원(QA 전용 이름) ──
